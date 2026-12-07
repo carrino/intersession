@@ -18,8 +18,12 @@ stays home. Check with the maker space ahead of time about what they have (botto
   to SCL.
 - A Feather board to charge the LiPo batteries: the CLUE has no charging circuit, and a
   Feather charges whatever is plugged into its battery jack over USB. Most Feathers charge
-  at 100 or 200 mA, so a 1200 mAh battery takes six to twelve hours: charge all three
+  at 100 or 200 mA, so a 1200 mAh battery takes six to twelve hours: charge all four
   before the trip.
+- The rovers, built and bench checked, each with its motor board, distance sensor and
+  4×AA holder, and AA batteries: four per rover plus a spare set each.
+- The maze: the foam board panels cut to size and flat in a folder, painter's tape and
+  hot glue. [`WEEK.md`](WEEK.md) has the sizes.
 - Hookup wire: the NeoPixel rings and sticks have solder pads, not connectors.
 - USB-C to micro-USB data cables, one per person plus spares, and two USB-A to micro-USB
   for any older laptop. The CLUE's port is micro-USB. Test and mark each one: a

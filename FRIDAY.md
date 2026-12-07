@@ -60,20 +60,20 @@ and most of the time building something of their own.
 
 ## The parts list
 
-Prices are from the cart; nothing is ordered yet. The AMG8833 thermal camera is out of
-stock at Adafruit and will come from Digi-Key. Each part's name links to its page, with pictures and what it can
-do.
+The quantities are what arrived in December. The GPS and the CO2 sensor were left out of
+the order. The AMG8833 thermal camera was out of stock at Adafruit and comes from
+Digi-Key. Each part's name links to its page, with pictures and what it can do. The week
+is now one project for everyone, in [`WEEK.md`](WEEK.md), which also lists what to order
+for three rovers.
 
 **Sensors and inputs**
 
 | Part | What it does | A project | Qty | Price |
 | --- | --- | --- | --- | --- |
-| [VL53L4CX](https://www.adafruit.com/product/5425) | Distance by timing light: about 4 m indoors off a light wall, less in daylight | Theremin, parking sensor, the rover's eyes | 1 | $14.95 |
-| [MPR121](https://www.adafruit.com/product/4830) | 12 capacitive touch inputs, alligator-clip pads | Fruit piano, touch keyboard | 3 | $6.95 |
+| [VL53L4CX](https://www.adafruit.com/product/5425) | Distance by timing light: about 4 m indoors off a light wall, less in daylight | Theremin, parking sensor, the rover's eyes | 2 | $14.95 |
+| [MPR121](https://www.adafruit.com/product/4830) | 12 capacitive touch inputs, alligator-clip pads | Fruit piano, touch keyboard | 2 | $6.95 |
 | [ANO encoder](https://www.adafruit.com/product/6310) | Dial with five buttons | Menus, a game controller | 2 | $13.95 |
-| [PA1010D](https://www.adafruit.com/product/4415) | GPS | Track a walk; needs a window or outdoors | 1 | $29.95 |
-| [SCD-43](https://www.adafruit.com/product/6512) | True CO2, temperature, humidity | Room air monitor that says "open a window" | 1 | $49.95 |
-| [LTR390](https://www.adafruit.com/product/4831) | UV and light | Sunburn meter | 1 | $4.95 |
+| [LTR390](https://www.adafruit.com/product/4831) | UV and light | Sunburn meter | 2 | $4.95 |
 | [MLX90632](https://www.adafruit.com/product/6403) | Non-contact temperature | Point-and-shoot thermometer | 1 | $17.50 |
 | [AMG8833](https://www.adafruit.com/product/3538) | An 8×8 picture of temperature, ten times a second | Thermal camera, a hand tracker, a rover that follows you | 1 | Digi-Key |
 
@@ -92,7 +92,7 @@ do.
 | Micro servo | Moves something, on pads 0 to 2 | A sensor that points or waves | not in the cart | |
 
 **Power and supplies:** five [3×AAA holders](https://www.adafruit.com/product/727), a [4×AA holder](https://www.adafruit.com/product/830) for the
-rover's motors, three
+rover's motors, four
 [1200 mAh LiPo batteries](https://www.adafruit.com/product/258) (charged on a Feather board: the CLUE cannot charge
 them), a [5 V 2 A supply](https://www.adafruit.com/product/276) for the LED strips with a barrel jack to screw terminal
 adapter, thirteen STEMMA QT cables (50, 200 and 400 mm) and four that end in header pins

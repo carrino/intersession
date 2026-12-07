@@ -1,5 +1,10 @@
 # Project ideas: brainstorm
 
+The class is now building one project together, a maze three ways: see
+[`WEEK.md`](WEEK.md). This list stays for whoever finishes early or wants something to
+build afterwards. The GPS and the CO2 sensor were left out of the order, so the ideas
+that use them need a part bought.
+
 Ideas to choose from for the week. A good week-long project has a small core that works by
 the middle of the week, a demo anyone can try at the end, and stretch goals for the time
 in between. Most of these work with only what is on the [CLUE][clue]; the rest need one
@@ -72,7 +77,7 @@ day 1's sketch that already does the hard part, named where they do.
 
 A two-wheeled chassis with the CLUE riding on top. It needs the [chassis kit][chassis],
 the [motor bonnet][bonnet] to drive its two motors, and a [4×AA holder][aa-holder] to
-power them. There is one rover. It has no wheel sensors, so it cannot tell how far it has
+power them. It has no wheel sensors, so it cannot tell how far it has
 gone; the CLUE's gyro tells it which way it is facing, and that is what all of these lean
 on. The motors have magnets in them, so the compass will not be trusted here: heading
 comes from the gyro alone.

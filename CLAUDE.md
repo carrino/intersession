@@ -12,7 +12,8 @@
   own README (`day1/README.md`) each list the tabs.
 - Each day's sketch lives in its own folder named after the sketch (`day1/day1.ino`), with
   its companion files beside it. `README.md` has getting started and the problems you are
-  likely to hit, `TODO.md` the backlog, `PACKING.md` what to bring to the class,
+  likely to hit, `WEEK.md` the plan for the week and what each day builds, `TODO.md` the
+  backlog, `PACKING.md` what to bring to the class,
   `SLIDES.md` the slide topics being brainstormed,
   `FRIDAY.md` the first meeting's talking points, `PROJECTS.md` project ideas,
   `READING.md` the students' reading list and `datasheets/` every part's datasheet plus

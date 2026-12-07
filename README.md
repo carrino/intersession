@@ -1,14 +1,18 @@
 # Intersession electronics class
 
 Code for the Adafruit CLUE board. Each day lives in its own folder with a sketch named
-after the folder, for example `day1/day1.ino`, and a web page that shows what the board is
-doing.
+after the folder, for example `day1/day1.ino`. Day 1 also has a web page that shows what
+the board is doing.
 
 - [Set up your laptop](#set-up-your-laptop): once
 - [Set up a board](#set-up-a-board): once per board
 - [Every day](#every-day): upload, connect, save your work
 - [When something goes wrong](#when-something-goes-wrong)
-- [What is in day 1](day1/README.md): the sketch's tabs, and things to try
+- What is in each day, with its sketch's tabs and things to try:
+  [day 1](day1/README.md), every sensor and a web page;
+  [day 2](day2/README.md), a marble maze you tilt;
+  [day 3](day3/README.md), a robot that solves a maze on the screen;
+  [day 4](day4/README.md), the rover
 
 The [`datasheets`](datasheets/README.md) folder has the CLUE's schematic and pinout and the
 datasheet for every sensor on it or in the parts order.
@@ -88,13 +92,13 @@ The **Recalibrate** button on the page starts over, and brings the name box back
    pick the board under **Tools > Port**. On Windows it is a `COM` number; on a Mac it
    starts with `/dev/cu.usbmodem`. The port is the one thing the IDE will not choose for
    you, and "no upload port provided" means it was skipped.
-3. Press **Upload**. The board's screen comes back with the sensor readings and its
-   Bluetooth name on the top line.
-4. Open the day's web page, such as `day1/orientation.html`, in Chrome or Edge. Click
+3. Press **Upload**. The board's screen comes back running the sketch; for day 1 that is
+   the sensor readings, with its Bluetooth name on the top line.
+4. For day 1, open its web page, `day1/orientation.html`, in Chrome or Edge. Click
    **Connect** and pick your board's name. The name on the board's screen turns from
-   yellow to green.
-5. When you are done, click **Disconnect**, or close the page. Only one laptop or phone
-   can be connected to a board at a time.
+   yellow to green. The other days run on the board alone.
+5. When you are done with the page, click **Disconnect**, or close it. Only one laptop or
+   phone can be connected to a board at a time.
 6. Save your work as you go: in GitHub Desktop, write a line saying what you changed and
    why, click **Commit**, and at the end of the day **Push**. Small commits, often.
 
