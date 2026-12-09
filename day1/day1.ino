@@ -15,6 +15,7 @@
 //   Beat.ino          finds the beat in music and flashes the back NeoPixel on it
 //   Touch.ino         the P0, P1 and P2 ring pads as touch pads
 //   Plugins.ino       notices STEMMA QT boards being plugged in
+//   Motors.ino        runs two motors from the motor bonnet, one per button
 //   Bluetooth.ino     how the readings get to the page
 //   Name.ino          a name for each board
 //   Storage.ino       small files in the chip's flash, saved so a power cut cannot spoil them
@@ -267,6 +268,7 @@ void loop() {
     publish(statsChar);
     checkSensorsAnswer();
     checkPlugins();
+    checkMotors();
     noteLinkSettings();
     stage = STAGE_SCREEN;
     showBleStatus();
@@ -343,12 +345,18 @@ void readLightAndMic() {
 }
 
 // Same as the factory demo: A beeps, B lights the white LEDs on the front. The color
-// sensor reads reflected light, so hold B to light whatever is in front of it.
+// sensor reads reflected light, so hold B to light whatever is in front of it. With the
+// motor bonnet plugged in they run its motors instead: A is M1 and B is M2.
 void handleButtons() {
   uint8_t buttons = (digitalRead(BUTTON_A_PIN) == LOW ? 1 : 0) | (digitalRead(BUTTON_B_PIN) == LOW ? 2 : 0);
   if (buttons != readings.buttons) {
     readings.buttons = buttons;
     publish(buttonsChar);
+  }
+  if (motorsReady()) {
+    runMotor(1, buttons & 1);
+    runMotor(2, buttons & 2);
+    buttons = 0;  // the motors have the buttons, so no beep and no light
   }
   if (buttons & 1) {
     tone(SPEAKER_PIN, 4000, 100);

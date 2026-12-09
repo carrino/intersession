@@ -19,6 +19,7 @@ that says what it adds and why. Open the ones your project uses:
 | `Beat` | Finds the beat in music and flashes the back NeoPixel on it |
 | `Touch` | The P0, P1 and P2 ring pads as touch pads |
 | `Plugins` | Notices STEMMA QT boards being plugged in |
+| `Motors` | Runs two motors from the motor bonnet, one per button |
 | `Bluetooth` | How the readings get to the page |
 | `Name` | A name for each board |
 | `Storage` | Small files in the chip's flash, saved so a power cut cannot spoil them |
