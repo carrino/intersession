@@ -12,7 +12,7 @@ the board is doing.
   [day 1](day1/README.md), every sensor and a web page;
   [day 2](day2/README.md), a marble maze you tilt;
   [day 3](day3/README.md), a robot that solves a maze on the screen;
-  [day 4](day4/README.md), the rover
+  [day 4](day4/README.md), the same robot as a real rover
 
 The [`datasheets`](datasheets/README.md) folder has the CLUE's schematic and pinout and the
 datasheet for every sensor on it or in the parts order.

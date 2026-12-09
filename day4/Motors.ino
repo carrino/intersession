@@ -1,7 +1,7 @@
 // Motors.ino: drives the rover's two wheels.
 //
 // What it adds: drive(left, right) sets how hard each wheel pushes, from -1 (flat out
-// backward) through 0 (stopped) to 1 (flat out forward).
+// backward) through 0 (coasting) to 1 (flat out forward). stopWheels() puts the brakes on.
 //
 // Why it takes two chips: the CLUE cannot power a motor, and has no spare pins anyway.
 // The motor board has a chip the CLUE talks to over the same two wires as the sensors (a
@@ -22,6 +22,8 @@ const int RIGHT_PWM = 13, RIGHT_IN1 = 11, RIGHT_IN2 = 12;
 const int MODE_REGISTER = 0x00, SPEED_REGISTER = 0xFE, FIRST_SIGNAL_REGISTER = 0x06;
 const int FULL = 4096;  // a signal's on-time is set in 4096ths; this means on all the time
 
+int signalNow[16];  // what each signal was last set to, so nothing is sent twice
+
 // Wakes the motor board with both wheels stopped. False if it does not answer.
 bool startMotors() {
   if (!answersAt(MOTOR_BOARD)) {
@@ -32,6 +34,9 @@ bool startMotors() {
   writeRegister(MODE_REGISTER, 0x00);   // awake
   delay(5);
   writeRegister(MODE_REGISTER, 0xA0);   // restart, and take several values in one message
+  for (int signal = 0; signal < 16; signal++) {
+    signalNow[signal] = -1;             // not known yet, so the first setting is always sent
+  }
   drive(0, 0);
   return true;
 }
@@ -42,23 +47,30 @@ void drive(float left, float right) {
   driveWheel(RIGHT_PWM, RIGHT_IN1, RIGHT_IN2, right);
 }
 
-// One wheel: both direction signals off first, so they are never both on, then the one
-// for the way we want to go, then how hard.
+// Stops both wheels quickly. Switching both of a motor's direction signals on joins its
+// two wires together, and a spinning motor with its wires joined fights its own motion.
+void stopWheels() {
+  const int ALL[] = {LEFT_IN1, LEFT_IN2, LEFT_PWM, RIGHT_IN1, RIGHT_IN2, RIGHT_PWM};
+  for (int signal : ALL) {
+    setSignal(signal, FULL);
+  }
+}
+
+// One wheel: the direction signal for the way we want to go, then how hard.
 void driveWheel(int pwm, int in1, int in2, float push) {
   push = constrain(push, -1.0f, 1.0f);
-  setSignal(in1, 0);
-  setSignal(in2, 0);
-  if (push > 0) {
-    setSignal(in1, FULL);
-  } else if (push < 0) {
-    setSignal(in2, FULL);
-  }
+  setSignal(in1, push > 0 ? FULL : 0);
+  setSignal(in2, push < 0 ? FULL : 0);
   setSignal(pwm, fabsf(push) * FULL);
 }
 
 // Sets how much of each flick one signal stays on for: 0 is never, FULL is always.
 // Each signal has four registers: when in the flick to turn on, then when to turn off.
 void setSignal(int signal, int onTime) {
+  if (signalNow[signal] == onTime) {
+    return;
+  }
+  signalNow[signal] = onTime;
   Wire.beginTransmission(MOTOR_BOARD);
   Wire.write(FIRST_SIGNAL_REGISTER + 4 * signal);
   if (onTime >= FULL) {

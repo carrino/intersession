@@ -13,9 +13,11 @@ profiles:
         platform_index_url: https://adafruit.github.io/arduino-board-index/package_adafruit_index.json
     libraries:
       - Adafruit ST7735 and ST7789 Library (1.12.0)
+      - Adafruit LSM6DS (4.7.4)
       - STM32duino VL53L4CX (1.1.0)
       # Pulled in by the libraries above.
       - Adafruit GFX Library (1.13.0)
       - Adafruit BusIO (1.17.4)
+      - Adafruit Unified Sensor (1.1.15)
 
 default_profile: clue

@@ -10,10 +10,11 @@ closer to the real world:
 3. **A rover in a cardboard maze** on the floor, steered by the same solver
    ([day 4](day4/README.md)).
 
-Each stage starts from a sketch that already works, and the students change one tab of it.
-Stages 1 and 2 need nothing but a CLUE each, so the week has a finished project by
-Wednesday whatever happens to the hardware. Friday is a race through a maze nobody has
-seen.
+The schedule is short and the students lose time to campus tours, so they do not build
+the platforms. Every stage is a finished sketch, and their work is the part that takes
+thinking: the solver, and getting a real rover to do what the screen robot did. Stages 1
+and 2 need nothing but a CLUE each, so there is a finished project whatever happens to
+the hardware. The week ends with a race through a maze nobody has seen.
 
 ## Where it stands
 
@@ -21,22 +22,32 @@ seen.
 | --- | --- | --- |
 | Marble maze | `day2` | Written. Compiles, and has been run off the board against a stand-in for the screen and the motion chip: every level can be finished, and ten minutes of random shaking per level never put the marble through a wall. **Not yet on a real board**, so how it feels, and which way is downhill, are untested. |
 | Robot on the screen | `day3` | Written. Compiles, and has been run off the board with four solvers on all five mazes; the step counts are at the bottom of this page. **Not yet on a real board.** |
-| Rover | `day4` | A bench check only: does the motor board answer, does the distance sensor read, does each wheel turn. Compiles. **Nothing in it has touched hardware.** The driving comes after the bench check passes. |
+| Rover | `day4` | Written: the checks at power-on, and the same commands as day 3's robot done with motors, the distance sensor and the gyro. Compiles, and has been driven through mazes by a simulated rover (below). **Nothing in it has touched hardware**, and a simulation I wrote myself proves less than ten minutes with the real thing. |
 
-## Day by day
+## The order of things
 
-Four students, a CLUE each all week. On the rover days they work in two pairs, with the
+In the order they have to happen, so that whatever time the tours leave, the cut comes
+off the end. Four students, a CLUE each. On the rover they work in two pairs, with the
 third rover as mine and as the spare.
 
-| Day | Sketch | They do | Done when | Lecture that fits |
-| --- | --- | --- | --- | --- |
-| Mon | `day1` | Upload, name and calibrate a board; tour the sensors on the page; change one thing and commit it | Every board is named and calibrated, and everyone has a commit pushed | 1, circuit basics |
-| Tue | `day2` | Play the marble maze, tune the physics constants, draw a maze, swap boards and time each other | Everyone has a level of their own that someone else has finished | 2, inputs and sensors |
-| Wed | `day3` | Write solvers, maze by maze: turn right at walls, a hand on the wall, then one that remembers | Everyone's robot gets through the island maze | 3, chips talking to chips (the motor board is on I2C tomorrow) |
-| Thu | `day4` | In pairs: wire a rover, bench check it, get it driving one square and turning a quarter turn, then put Wednesday's solver on it | Each rover gets through a small maze, however slowly | 4, time and radio (PWM is what drives the motors) |
-| Fri | `day3`, `day4` | Tune, then race: a new maze on the screen, then a new maze on the floor | The demo | 5, the physics inside |
+| Block | Sketch | They do | Done when |
+| --- | --- | --- | --- |
+| 1. Get going | `day1` | Upload, name a board, see the sensors on the page, commit one change | Every laptop can upload, and everyone has pushed a commit |
+| 2. The solver | `day3` | Write solvers, maze by maze: turn right at walls, a hand on the wall, then one that remembers | Everyone's robot gets through the island maze |
+| 3. The rover | `day4` | In pairs: bench check a rover, tune it, put their solver on it | Each rover gets through a maze on the floor |
+| 4. The race | `day3`, `day4` | A maze nobody has seen: on the screen, then on the floor | The demo |
 
-Lecture numbers are from [`SLIDES.md`](SLIDES.md).
+The marble maze (`day2`) is not on that list. It is twenty minutes of play that shows
+the motion sensor and the screen doing something, and it is there for the first day, for
+whoever is waiting for a rover, or to take home.
+
+Block 2 is the one not to cut: it is where the students write code of their own, and it
+needs no hardware beyond the CLUE. If the time is very short, I build and tune the rovers
+beforehand and block 3 becomes "put your solver on it".
+
+The lectures in [`SLIDES.md`](SLIDES.md) fit round these: 1 (circuit basics) before
+block 1, 3 (chips talking to chips) and the PWM part of 4 before block 3, since the motor
+board is an I2C chip making PWM.
 
 ## Before class: check the one rover
 
@@ -50,8 +61,8 @@ product pages.
 2. In the Arduino IDE install the `STM32duino VL53L4CX` library, then upload `day4`.
 3. Read the screen:
    - **`Motors: found`** means the motor board's logic is powered through the STEMMA QT
-     connector and answers at its usual address. Press A and B: each should turn one
-     wheel. If the board is found but a wheel does not turn, check the AA batteries first;
+     connector and answers at its usual address. Press B: the left wheel should turn,
+     then the right. If the board is found but a wheel does not turn, check the AA batteries first;
      then it is my register code, which is the part of `Motors.ino` not taken from a
      library.
    - **`Motors: MISSING`** most likely means the connector does not power the board's
@@ -69,9 +80,9 @@ product pages.
 
 Do not plug a NeoDriver in alongside the motor board: both answer at address 0x60.
 
-Tell me what the screen said and what you measured, and I will write the rest of day 4:
-driving straight on the gyro, quarter turns, one square at a time, and the same commands
-day 3's robot has.
+Then tune it on a few squares of maze, in the order in [day 4's README](day4/README.md).
+Tell me what the screen said, what you measured and what did not behave, and I will fix
+the code to match the real rover.
 
 ## What to order
 
@@ -111,34 +122,64 @@ Suggestions, to try with three or four panels before cutting the lot.
   students where the squares are. Panels that meet at a corner hold each other up with a
   strip of tape down the joint. A panel on its own needs a foot: a short offcut
   hot-glued across each end, taped to the floor.
-- **Keep it loose.** The point of Friday is a maze nobody has seen, so the inside walls
+- **Keep it loose.** The point of the race is a maze nobody has seen, so the inside walls
   should lift out and go back somewhere else in a minute.
 
-## How the rover will do what the screen robot does
+## How the rover does what the screen robot does
 
-The plan for day 4's code, so the same `Solver.ino` runs on both.
+The same `Solver.ino` runs on both.
 
 | Command | On the screen | On the rover |
 | --- | --- | --- |
-| `wallAhead()` | Looks it up in the maze | The distance sensor reads less than most of a square |
-| `forward()` | Slides one square | Drives straight, holding its heading with the gyro, for the time a square takes. If there is a wall ahead it uses the distance to stop in the middle of the square instead |
-| `turnLeft()`, `turnRight()` | Turns the arrow | Spins on the spot until the gyro has counted 90 degrees |
-| `squareX()`, `squareY()`, `facing()` | Known | Counted from the moves it has made, from a start square it is told |
+| `wallAhead()` | Looks it up in the maze | The distance sensor reads less than most of a square. If so, the rover also creeps until the wall is exactly as far off as it is from the middle of a square |
+| `forward()` | Slides one square | Drives straight, holding its heading with the gyro, until the wall ahead is one square nearer. With no wall in sight it drives for as long as a square has been taking |
+| `turnLeft()`, `turnRight()` | Turns the arrow | Spins on the spot until the gyro has counted to the next quarter turn, checks once it has stopped, and goes again if it missed |
+| `squareX()`, `squareY()`, `facing()` | Known | Counted from the moves it has made, from the start square it is told |
 | `atGoal()` | Standing on the green square | Standing on the square it was told is the goal |
 
-What will make it hard, and is the real lesson of the week:
+What makes it hard, and is the real lesson of the week:
 
 - **No wheel sensors.** Distance is time at a speed, and the speed sags with the
-  batteries. Every wall ahead is a chance to measure and correct.
-- **Sideways drift.** The gyro keeps the rover pointing straight but cannot tell that it
-  has slid toward one wall. When it turns to look to the side, the distance to that wall
-  says how far off the middle it is.
-- **The compass is no use.** The motors have magnets. Heading is the gyro alone, and the
-  gyro drifts slowly, so a long run needs the walls to square up against.
+  batteries. The rover learns how long a square takes from the squares where it had a
+  wall to measure against.
+- **Small errors add up.** Every move is a little off. A wall right ahead is the only
+  thing the rover can measure itself against, so it lines up on every one it looks at. A
+  solver that looks around a lot drives more accurately than one that does not.
+- **The sensor sees a cone, not a line.** In a corridor the edge of the cone catches the
+  side walls and reports them as a wall ahead. The code narrows the sensor's view and
+  only trusts a wall that comes closer as the rover drives.
+- **The compass is no use.** The motors have magnets. Heading is the gyro alone, and
+  nothing corrects it: a rover put down crooked stays crooked, and the gyro drifts
+  slowly over a long run.
+
+### What the simulation showed
+
+The driving code was run against a simulated rover: wheels with lag, a dead band and a
+mismatch, a gyro with an offset and noise, and a distance sensor that reports the nearest
+wall inside a cone. It is my own model, so it shows whether the logic holds together,
+not whether the numbers suit the real rover.
+
+- **Four-by-four mazes, like the one planned for the floor:** six mazes and three
+  solvers under five conditions, 90 runs: as designed; one wheel 12% weak; batteries 25%
+  down; batteries 20% up; and put down 25 mm off and 4 degrees crooked. Every run reached
+  the goal, never more than 3.5 cm from the middle of a square at the end of a move, and
+  with the rover's middle never closer than 11 cm to a wall.
+- **If narrowing the sensor's view does not work** and it sees its full 18 degree cone,
+  13 of 18 runs reached the goal. The rest mistook a side wall for the wall ahead and
+  drove too far. That is the first thing to check on the real sensor: stood in the middle
+  of a long corridor it should read the far wall, not a number that stays put as the
+  rover is slid forward.
+- **Bigger mazes, up to eight by seven:** all fine as designed, with a weak wheel and
+  with fresh batteries. With the batteries down, a crooked start or the full cone, the
+  rover lost count of its square in the two biggest. Corridors longer than about four
+  squares are past what the sensor can see, so the rover drives them by the clock.
+- The first version, which drove by the clock and never lined up on walls, got lost
+  within a few squares under every condition but the ideal one. That is the difference
+  between a robot on a screen and one on a floor, and worth showing the class.
 
 ## If the rover does not work out
 
-The week still ends with something: Friday's race is run on the screen, with a maze I
+The week still ends with something: the race is run on the screen, with a maze I
 draw that morning, and one rover, mine, as the demo of where it was going.
 
 ## The solvers, for the teacher
