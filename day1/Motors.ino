@@ -1,7 +1,8 @@
 // Motors.ino: runs two DC motors from Adafruit's DC & Stepper Motor Bonnet.
 //
 // What it adds: checkMotors() starts the bonnet when it is plugged into the STEMMA QT port,
-// motorsReady() says whether it is there, and runMotor(1 or 2, on) turns M1 or M2.
+// motorsReady() says whether it is there, and runMotor(1 or 2, direction) turns M1 or M2
+// forward (1) or backward (-1), or stops it (0).
 //
 // Why: the bonnet has no pin per motor. One chip on it, a PCA9685, makes 16 on/off signals
 // and is told what each should do over I2C; three of them go to each motor's driver: two
@@ -26,7 +27,7 @@ const int ASLEEP = 0x10, NEXT_REGISTER = 0x20, ALL_CALL = 0x01;  // bits of MODE
 const int ALWAYS_ON = 4096;                                      // an "on" count that means never off
 
 bool motorsStarted = false;
-bool motorRunning[2] = {false, false};
+int motorDirection[2] = {0, 0};
 
 bool motorsReady() {
   return motorsStarted;
@@ -42,16 +43,17 @@ void checkMotors() {
   motorsStarted = there;
 }
 
-// Turns one motor, 1 or 2, forward at MOTOR_POWER, or lets it coast to a stop.
-void runMotor(int motor, bool on) {
+// Turns one motor, 1 or 2, at MOTOR_POWER: direction 1 is forward and -1 backward. 0 lets
+// it coast to a stop.
+void runMotor(int motor, int direction) {
   int m = motor - 1;
-  if (on == motorRunning[m]) {
+  if (direction == motorDirection[m]) {
     return;  // already doing that; no need to say it again 30 times a second
   }
-  motorRunning[m] = on;
-  setSignal(FORWARD_SIGNAL[m], on ? ALWAYS_ON : 0, 0);
-  setSignal(BACKWARD_SIGNAL[m], 0, 0);
-  setSignal(POWER_SIGNAL[m], 0, on ? MOTOR_POWER : 0);
+  motorDirection[m] = direction;
+  setSignal(FORWARD_SIGNAL[m], direction > 0 ? ALWAYS_ON : 0, 0);
+  setSignal(BACKWARD_SIGNAL[m], direction < 0 ? ALWAYS_ON : 0, 0);
+  setSignal(POWER_SIGNAL[m], 0, direction != 0 ? MOTOR_POWER : 0);
 }
 
 // The chip wakes up asleep. Its speed can only be set while it sleeps, and the bonnet may
@@ -64,8 +66,8 @@ void startMotors() {
   // NEXT_REGISTER lets setSignal() write a signal's four registers in one message.
   writeMotorRegister(MODE1, NEXT_REGISTER | ALL_CALL);
   for (int motor = 1; motor <= 2; motor++) {
-    motorRunning[motor - 1] = true;
-    runMotor(motor, false);
+    motorDirection[motor - 1] = 1;  // whatever it was doing, so that runMotor() does stop it
+    runMotor(motor, 0);
   }
 }
 

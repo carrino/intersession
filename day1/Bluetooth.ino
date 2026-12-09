@@ -43,6 +43,11 @@ void setupBle() {
   pixelChar.setWriteCallback(onPixelWrite);
   pixelChar.begin();
 
+  driveChar.setProperties(CHR_PROPS_WRITE | CHR_PROPS_WRITE_WO_RESP);
+  driveChar.setFixedLen(2);
+  driveChar.setWriteCallback(onDriveWrite);
+  driveChar.begin();
+
   beginCalibrationChar();
   beginNameChar();
 
