@@ -33,14 +33,22 @@ bool motorsReady() {
   return motorsStarted;
 }
 
-// Twice a second: start the bonnet when it appears, and notice when it has gone.
+// Twice a second: start the bonnet when it appears, and notice when it has gone. A bonnet
+// whose power blinked, as it does while its plug is being pushed in, wakes up asleep with
+// its settings forgotten but still answers, so one that is not as startMotors() left it is
+// started again.
 void checkMotors() {
   bool there = answers(MOTOR_BOARD) && answers(MOTOR_ALL_CALL);
-  if (there && !motorsStarted) {
+  if (there && !(motorsStarted && motorsAwake())) {
     startMotors();
-    note("Motor bonnet ready: A runs M1, B runs M2");
+    note(motorsStarted ? "Motor bonnet had lost its settings: started again" : "Motor bonnet ready: A runs M1, B runs M2");
   }
   motorsStarted = there;
+}
+
+// True while the chip is awake and taking a signal's registers in one message.
+bool motorsAwake() {
+  return (readMotorRegister(MODE1) & (ASLEEP | NEXT_REGISTER)) == NEXT_REGISTER;
 }
 
 // Turns one motor, 1 or 2, at MOTOR_POWER: direction 1 is forward and -1 backward. 0 lets
@@ -87,4 +95,12 @@ void writeMotorRegister(int reg, int value) {
   Wire.write(reg);
   Wire.write(value);
   Wire.endTransmission();
+}
+
+int readMotorRegister(int reg) {
+  Wire.beginTransmission(MOTOR_BOARD);
+  Wire.write(reg);
+  Wire.endTransmission();
+  Wire.requestFrom(MOTOR_BOARD, 1);
+  return Wire.read();  // -1, every bit set, if it did not answer
 }
