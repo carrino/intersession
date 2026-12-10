@@ -19,6 +19,7 @@ that says what it adds and why. Open the ones your project uses:
 | `Beat` | Finds the beat in music and flashes the back NeoPixel on it |
 | `Touch` | The P0, P1 and P2 ring pads as touch pads |
 | `Plugins` | Notices STEMMA QT boards being plugged in |
+| `Motors` | Runs two motors from the motor bonnet, from the buttons or the page |
 | `Bluetooth` | How the readings get to the page |
 | `Name` | A name for each board |
 | `Storage` | Small files in the chip's flash, saved so a power cut cannot spoil them |
@@ -50,3 +51,6 @@ that says what it adds and why. Open the ones your project uses:
   floor to over your head shows.
 - **Pick a color** for the NeoPixel on the back with the page's Back LED box, and hold
   button B to light the white LEDs for the color sensor.
+- **Plug in the motor bonnet,** with batteries on its power terminals. Button A then runs
+  motor M1 and button B runs M2, and the page's Fwd, Left, Right and Back buttons drive
+  both for as long as one is held. If a wheel turns the wrong way, swap its two wires.

@@ -20,6 +20,7 @@
     #faces { display: flex; gap: 0.5em; font-family: monospace; }
     .face { width: 9em; padding: 0.4em; border: 1px solid #555; border-radius: 4px; text-align: center; cursor: pointer; }
     .face span { display: block; min-height: 1.2em; font-size: 0.9em; }
+    #drive { display: inline; border: 0; margin: 0; padding: 0; }
     #spectrum { display: block; margin-top: 0.5em; background: #000; border-radius: 6px; }
     #data.paused { outline: 1px dashed #888; }
   </style>
@@ -30,6 +31,12 @@
     <button id="disconnect" disabled>Disconnect</button>
     <span id="status">Not connected</span>
     <label>Back LED <input type="color" id="pixel" value="#000000" disabled></label>
+    <fieldset id="drive" disabled>Drive
+      <button data-motors="1,1">Fwd</button>
+      <button data-motors="-1,1">Left</button>
+      <button data-motors="1,-1">Right</button>
+      <button data-motors="-1,-1">Back</button>
+    </fieldset>
     <button id="recalibrate" hidden>Recalibrate</button>
     <div id="calibration" hidden>
       <p><label>Name this board, so it is easy to find: CLUE-<input id="boardName" maxlength="12" size="12"
@@ -65,6 +72,7 @@
     // the ones marked bytes, which hold one byte per value.
     const SERVICE_UUID = 'c10e0001-5a7e-4a6b-9f3e-0b6f2d9a1c01';
     const PIXEL_UUID = 'c10e000d-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: red, green, blue bytes
+    const DRIVE_UUID = 'c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: motors M1 and M2, a byte each: 1 forward, 0 stop, -1 back
     const LOG_UUID = 'c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01';    // text: every note() and warn() on the board
     const CALIBRATION_UUID = 'c10e0011-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // read/write: accel, gyro and mag offsets, 9 floats
     const NAME_UUID = 'c10e0014-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // read/write: the board's name as text, up to 12 characters
@@ -89,7 +97,7 @@
         fields: [['tap', 1, 'since power-on'], ['double tap', 1, 'since power-on'], ['fall', 1, 'since power-on'], ['steps', 1, 'since power-on']] },
     ];
     // The plug-in sensors the board knows, in the order of its bits. Must match day1.ino.
-    const PLUGINS = ['VL53L4CX', 'NeoDriver', 'MPR121/DRV2605', 'ANO encoder', 'PA1010D', 'SCD-43', 'LTR390', 'MLX90632', 'IS31FL3741', 'AMG8833'];
+    const PLUGINS = ['VL53L4CX', 'Motors/NeoDriver', 'MPR121/DRV2605', 'ANO encoder', 'PA1010D', 'SCD-43', 'LTR390', 'MLX90632', 'IS31FL3741', 'AMG8833'];
 
     // ---- 3D scene ----
     const scene = new THREE.Scene();
@@ -187,6 +195,7 @@
     const status = document.getElementById('status');
     const table = document.getElementById('data');
     const pixelInput = document.getElementById('pixel');
+    const driveBox = document.getElementById('drive');
     const disconnectButton = document.getElementById('disconnect');
     const nameInput = document.getElementById('boardName');
 
@@ -216,6 +225,7 @@
       leaving.gatt.disconnect();
       disconnectButton.disabled = true;
       pixelInput.disabled = true;
+      driveBox.disabled = true;
       status.textContent = 'Disconnected';
       log('disconnected by the button');
     }
@@ -235,6 +245,7 @@
       const lost = device;
       log('disconnected');
       pixelInput.disabled = true;
+      driveBox.disabled = true;
       for (let tries = 1; tries <= 600 && device === lost; tries++) {
         status.textContent = `Disconnected, reconnecting (try ${tries})`;
         await new Promise(resolve => setTimeout(resolve, 1000));
@@ -288,6 +299,15 @@
       const pixel = await service.getCharacteristic(PIXEL_UUID);
       pixelInput.oninput = () => sendPixel(pixel);
       pixelInput.disabled = false;
+
+      // Hold a drive button to run the motor bonnet's motors, and let go to stop.
+      const drive = await service.getCharacteristic(DRIVE_UUID);
+      for (const button of driveBox.querySelectorAll('button')) {
+        const [m1, m2] = button.dataset.motors.split(',').map(Number);
+        button.onpointerdown = () => sendDrive(drive, m1, m2);
+        button.onpointerup = button.onpointerleave = button.onpointercancel = () => sendDrive(drive, 0, 0);
+      }
+      driveBox.disabled = false;
 
       const name = await service.getCharacteristic(NAME_UUID);
       nameInput.value = new TextDecoder().decode(await name.readValue());
@@ -690,6 +710,19 @@
       } finally {
         sendingPixel = false;
       }
+    }
+
+    // Tells the board what motors M1 (the left wheel) and M2 (the right) should do, and keeps
+    // saying it while they are running: the board stops them when it has heard nothing for
+    // half a second, so a page that crashes or goes out of range cannot leave the car driving.
+    // A write that fails is dropped, because the next one or that timeout covers for it.
+    const DRIVE_REPEAT_MS = 200;
+    let driveTimer = null;
+    function sendDrive(drive, m1, m2) {
+      const send = () => drive.writeValueWithoutResponse(new Int8Array([m1, m2])).catch(() => {});
+      clearInterval(driveTimer);
+      driveTimer = (m1 || m2) ? setInterval(send, DRIVE_REPEAT_MS) : null;
+      send();
     }
 
     if (navigator.bluetooth) {
