@@ -33,6 +33,17 @@ void startStallCheck() {
   stallTimer.start();
 }
 
+// For the rare job that really does take seconds, like sending the distance sensor its
+// program: the stall check stands down around it. The hardware watchdog still stands behind.
+void pauseStallCheck() {
+  stallTimer.stop();
+}
+
+void resumeStallCheck() {
+  loopAliveMs = millis();
+  stallTimer.start();
+}
+
 // Runs in its own task twice a second. If loop() has not checked in for a second it is
 // stuck, almost certainly in an I2C transfer that will never finish. The radio is still
 // running, so over the next three ticks: say what it was doing, on the screen and over

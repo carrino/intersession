@@ -22,6 +22,8 @@
     .face span { display: block; min-height: 1.2em; font-size: 0.9em; }
     #drive { display: inline; border: 0; margin: 0; padding: 0; }
     #spectrum { display: block; margin-top: 0.5em; background: #000; border-radius: 6px; }
+    #distance { display: block; margin-top: 0.5em; background: #000; border-radius: 6px; }
+    #distance[hidden] { display: none; }
     #data.paused { outline: 1px dashed #888; }
   </style>
 </head>
@@ -49,6 +51,7 @@
     </div>
     <table id="data"></table>
     <canvas id="spectrum" width="208" height="144"></canvas>
+    <canvas id="distance" width="256" height="256" hidden></canvas>
     <pre id="log"></pre>
     <p>The arrows are the accelerometer and magnetometer rotated into the room's frame by the orientation,
       so they should hold still while the board moves: <span class="accel">down</span> straight at the floor,
@@ -69,7 +72,7 @@
 
     // The CLUE's BLE service and characteristics. Must match day1.ino. Each characteristic
     // holds little-endian floats, split into the fields listed (name, how many, unit), except
-    // the ones marked bytes, which hold one byte per value.
+    // the ones marked bytes, which hold one byte per value, and words, which hold two.
     const SERVICE_UUID = 'c10e0001-5a7e-4a6b-9f3e-0b6f2d9a1c01';
     const PIXEL_UUID = 'c10e000d-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: red, green, blue bytes
     const DRIVE_UUID = 'c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: motors M1 and M2, a byte each: 1 forward, 0 stop, -1 back
@@ -89,6 +92,7 @@
       { uuid: 'c10e000b-5a7e-4a6b-9f3e-0b6f2d9a1c01', bytes: true, fields: [['buttons', 1, 'A=1 B=2']] },
       { uuid: 'c10e0016-5a7e-4a6b-9f3e-0b6f2d9a1c01', bytes: true, fields: [['spectrum', 13, '13 bands, 100 Hz to 8 kHz, drawn below']] },
       { uuid: 'c10e0017-5a7e-4a6b-9f3e-0b6f2d9a1c01', readOnConnect: true, fields: [['beat', 2, "the music's tempo, beats counted"]] },
+      { uuid: 'c10e0019-5a7e-4a6b-9f3e-0b6f2d9a1c01', words: true, fields: [['distance', 64, 'mm, the 8 × 8 sensor, drawn below']] },
       { uuid: 'c10e000c-5a7e-4a6b-9f3e-0b6f2d9a1c01', fields: [['mag fit', 5, 'offset x y z, radius µT, faces seen']] },
       { uuid: 'c10e000f-5a7e-4a6b-9f3e-0b6f2d9a1c01', fields: [['stats', 4, 'IMU samples/s, tilt error °, missed updates, stall reboots']] },
       { uuid: 'c10e0012-5a7e-4a6b-9f3e-0b6f2d9a1c01', fields: [['plug-ins', 1, 'STEMMA QT sensors answering']] },
@@ -97,7 +101,7 @@
         fields: [['tap', 1, 'since power-on'], ['double tap', 1, 'since power-on'], ['fall', 1, 'since power-on'], ['steps', 1, 'since power-on']] },
     ];
     // The plug-in sensors the board knows, in the order of its bits. Must match day1.ino.
-    const PLUGINS = ['VL53L4CX', 'Motors/NeoDriver', 'MPR121/DRV2605', 'ANO encoder', 'PA1010D', 'SCD-43', 'LTR390', 'MLX90632', 'IS31FL3741', 'AMG8833'];
+    const PLUGINS = ['VL53L5CX/L4', 'Motors/NeoDriver', 'MPR121/DRV2605', 'ANO encoder', 'PA1010D', 'SCD-43', 'LTR390', 'MLX90632', 'IS31FL3741', 'AMG8833'];
 
     // ---- 3D scene ----
     const scene = new THREE.Scene();
@@ -178,6 +182,7 @@
       renderer.render(scene, camera);
       showTable();
       drawSpectrum();
+      drawDistance();
     });
     setInterval(() => {
       const summary = [];
@@ -332,7 +337,8 @@
     // shorter than expected (the BLE MTU was not raised) still yields the fields that fit.
     const seen = {};  // characteristic uuid -> true once its first packet was logged
     function onValue(spec, data) {
-      const size = spec.bytes ? 1 : 4;
+      const size = spec.bytes ? 1 : spec.words ? 2 : 4;
+      const read = spec.bytes ? data.getUint8 : spec.words ? data.getUint16 : data.getFloat32;
       const expected = spec.fields.reduce((sum, [, count]) => sum + size * count, 0);
       if (!seen[spec.uuid]) {
         seen[spec.uuid] = true;
@@ -347,8 +353,7 @@
           break;
         }
         const before = latest[name];
-        latest[name] = Array.from({ length: count },
-          (_, i) => spec.bytes ? data.getUint8(offset + i) : data.getFloat32(offset + 4 * i, true));
+        latest[name] = Array.from({ length: count }, (_, i) => read.call(data, offset + size * i, true));
         if (EVENTS.has(name) && before && latest[name][0] > before[0]) {
           lastSeen[name] = performance.now();
         }
@@ -418,6 +423,12 @@
           const label = values.length ? (values[loudest] ? `loudest ${bandName(loudest)}` : 'quiet') : '';
           cells.push(label.padStart(15));  // as wide as 'loudest 1.8 kHz', so the columns never shift
         }
+        if (name === 'distance') {
+          cells.length = 0;  // the 64 zones are drawn under the table; here just the nearest
+          const seen = values.filter(mm => mm > 0);
+          const label = seen.length ? `nearest ${Math.min(...seen)} mm` : values.length ? 'nothing in range' : '';
+          cells.push(label.padStart(16));  // as wide as 'nothing in range', so the columns never shift
+        }
         if (name === 'beat' && values.length) {
           cells[0] = (values[0] ? `${Math.round(values[0])} BPM` : 'no steady beat').padStart(14);
           cells[1] = String(values[1]);
@@ -470,6 +481,37 @@
     function feetAboveSeaLevel(hPa) {
       const meters = 44330 * (1 - Math.pow(hPa / 1013.25, 1 / 5.255));
       return meters * 3.28084;
+    }
+
+    // ---- Distance sensor ----
+    // The 8 by 8 sensor's view: a square per zone, a row at a time from the top, brighter the
+    // nearer, with the distance in millimeters. A dark square with no number saw nothing.
+    // Hidden until frames are arriving.
+    const DISTANCE_FAR_MM = 1000;  // this far and farther are drawn darkest
+    const distanceCanvas = document.getElementById('distance');
+
+    function drawDistance() {
+      const zones = latest.distance;
+      distanceCanvas.hidden = !(zones && hz.distance > 0);
+      if (distanceCanvas.hidden) {
+        return;
+      }
+      const context = distanceCanvas.getContext('2d');
+      const cell = distanceCanvas.width / 8;
+      context.font = '11px monospace';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.clearRect(0, 0, distanceCanvas.width, distanceCanvas.height);
+      zones.forEach((mm, zone) => {
+        const x = (zone % 8) * cell, y = Math.floor(zone / 8) * cell;
+        const nearness = mm ? 1 - Math.min(mm, DISTANCE_FAR_MM) / DISTANCE_FAR_MM : 0;
+        context.fillStyle = mm ? `hsl(30, 90%, ${15 + 60 * nearness}%)` : '#222';
+        context.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        if (mm) {
+          context.fillStyle = nearness > 0.5 ? '#000' : '#fff';
+          context.fillText(mm, x + cell / 2, y + cell / 2);
+        }
+      });
     }
 
     // ---- Sound spectrum ----

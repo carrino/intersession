@@ -16,6 +16,7 @@
 //   Touch.ino         the P0, P1 and P2 ring pads as touch pads
 //   Plugins.ino       notices STEMMA QT boards being plugged in
 //   Motors.ino        runs two motors from the motor bonnet, from the buttons or the page
+//   Distance.ino      the 8 by 8 distance sensor: 64 distances, a small depth camera
 //   Bluetooth.ino     how the readings get to the page
 //   Name.ino          a name for each board
 //   Storage.ino       small files in the chip's flash, saved so a power cut cannot spoil them
@@ -35,6 +36,7 @@
 #include <Adafruit_LIS3MDL.h>
 #include <Adafruit_APDS9960.h>
 #include <Adafruit_BMP280.h>
+#include <Adafruit_VL53L5CX.h>
 #include <PDM.h>
 #include <Wire.h>
 #include <bluefruit.h>
@@ -71,13 +73,15 @@ const int SLOW_HZ = 2;         // temperature, humidity, mag fit, stats
 const int SCREEN_LINES_HZ = 20;  // one line of the screen per tick: 11 lines refresh every 0.55 s
 
 const int SPECTRUM_BANDS = 13;  // the bands Sound.ino splits the mic's sound into
+const uint32_t I2C_HZ = 250000;  // the sensors' shared bus; setup() says why no faster
 
 // The page says what it wants of the motors again and again while one of its drive buttons
 // is held. Silence for this long means the page has gone, so the motors stop.
 const uint32_t DRIVE_TIMEOUT_MS = 500;
 
 // Our BLE service, one characteristic per reading. Values are little-endian floats,
-// except buttons, pixel and drive which are bytes. orientation.html lists the same UUIDs.
+// except buttons, pixel and drive which are bytes, and distance which is two-byte whole
+// numbers. orientation.html lists the same UUIDs.
 BLEService sensorService("c10e0001-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic quaternionChar("c10e0002-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic vectorsChar("c10e0003-5a7e-4a6b-9f3e-0b6f2d9a1c01");
@@ -100,6 +104,7 @@ BLECharacteristic eventsChar("c10e0015-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic spectrumChar("c10e0016-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // bytes: one per band
 BLECharacteristic beatChar("c10e0017-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic driveChar("c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // writable: motors M1, M2; 1, 0 or -1
+BLECharacteristic distanceChar("c10e0019-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // 64 two-byte distances
 
 // The motion readings, sent together in one packet. The NED pair are the raw readings
 // rotated into the world frame by the orientation and averaged there, where gravity and
@@ -135,6 +140,7 @@ struct Readings {
                         // beats counted since power-on; sent on each beat
   uint8_t buttons;      // bit 0 = A, bit 1 = B
   uint8_t spectrum[SPECTRUM_BANDS];  // loudness of each band, 100 Hz to 8 kHz, 0 to 255
+  uint16_t distance[64];  // mm, the 8 by 8 sensor's view a row at a time from the top; 0 is nothing seen
 };
 Readings readings;
 char logLine[64];  // the log line on its way to the page; Log.ino has the ones waiting
@@ -166,13 +172,16 @@ Published published[] = {
   {eventsChar, readings.events, sizeof(readings.events)},
   {spectrumChar, readings.spectrum, sizeof(readings.spectrum)},
   {beatChar, readings.beat, sizeof(readings.beat)},
+  {distanceChar, readings.distance, sizeof(readings.distance)},
   {logChar, logLine, sizeof(logLine)},
 };
 
 // What loop() is doing, so a stall can be reported. The names match the enum order.
-enum Stage { STAGE_NONE, STAGE_BLE, STAGE_IMU, STAGE_MAG, STAGE_LIGHT_MIC, STAGE_ENVIRONMENT, STAGE_SCREEN, STAGE_COUNT };
+enum Stage {
+  STAGE_NONE, STAGE_BLE, STAGE_IMU, STAGE_MAG, STAGE_LIGHT_MIC, STAGE_ENVIRONMENT, STAGE_SCREEN, STAGE_DISTANCE, STAGE_COUNT
+};
 const char *STAGE_NAMES[STAGE_COUNT] = {"nothing", "BLE", "the IMU", "the magnetometer", "the light sensor or mic",
-                                        "the environment sensors", "the screen"};
+                                        "the environment sensors", "the screen", "the distance sensor"};
 volatile Stage stage = STAGE_NONE;
 
 char bleName[24];     // CLUE-<name>, shown on the top line
@@ -211,7 +220,7 @@ void setup() {
   // a finger resting there adds enough capacitance to corrupt bits at that speed, which
   // leaves a sensor holding the bus and the board rebooting. (The nRF52840's own 400 kHz
   // timing is also out of spec, erratum 219.)
-  Wire.setClock(250000);
+  Wire.setClock(I2C_HZ);
   setupBle();
   readingsTop = display.getCursorY() + 8;
   startWatchdog();
@@ -255,6 +264,8 @@ void loop() {
     stage = STAGE_LIGHT_MIC;
     readLightAndMic();
     readTouch();
+    stage = STAGE_DISTANCE;
+    readDistance();
     stage = STAGE_ENVIRONMENT;
     readings.pressure = bmp280.readPressure() / 100;  // often, so altitude follows the board up and down
     publish(vectorsChar);
@@ -276,6 +287,8 @@ void loop() {
     checkSensorsAnswer();
     checkPlugins();
     checkMotors();
+    stage = STAGE_DISTANCE;
+    checkDistance();
     noteLinkSettings();
     stage = STAGE_SCREEN;
     showBleStatus();

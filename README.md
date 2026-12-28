@@ -29,7 +29,8 @@ Once. A Windows or Mac laptop you are allowed to install software on.
    Install. When it asks about dependencies, choose **Install all**. That one install brings
    in every library the CLUE sketches use. It downloads about fifty libraries, so give it a
    few minutes; if the IDE is still showing "Processing" after the last one, quit and reopen
-   it. Everything is already installed at that point.
+   it. Everything is already installed at that point. Then search for `Adafruit VL53L5CX`,
+   the car's distance sensor, and install that as well.
 5. Make sure you have Chrome or Edge. The web pages use Web Bluetooth, which only those
    browsers have.
 

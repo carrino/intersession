@@ -20,6 +20,7 @@ that says what it adds and why. Open the ones your project uses:
 | `Touch` | The P0, P1 and P2 ring pads as touch pads |
 | `Plugins` | Notices STEMMA QT boards being plugged in |
 | `Motors` | Runs two motors from the motor bonnet, from the buttons or the page |
+| `Distance` | The 8 by 8 distance sensor: 64 distances, a small depth camera |
 | `Bluetooth` | How the readings get to the page |
 | `Name` | A name for each board |
 | `Storage` | Small files in the chip's flash, saved so a power cut cannot spoil them |
@@ -54,3 +55,7 @@ that says what it adds and why. Open the ones your project uses:
 - **Plug in the motor bonnet,** with batteries on its power terminals. Button A then runs
   motor M1 and button B runs M2, and the page's Fwd, Left, Right and Back buttons drive
   both for as long as one is held. If a wheel turns the wrong way, swap its two wires.
+- **Plug in the 8 by 8 distance sensor** (VL53L5CX). The board stops for about five seconds
+  while it sends the sensor its program, then the page draws what the sensor sees under
+  the table: 64 squares, brighter the nearer, each with its distance in millimeters. Wave
+  a hand in front of it to find which side of the picture is which.
