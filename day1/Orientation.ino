@@ -2,8 +2,8 @@
 //
 // What it adds: setupImu() starts the motion chip and the magnetometer, readImu() takes
 // each gyro and accelerometer sample (416 a second) and updates the orientation, and
-// readMag() takes the magnetometer (10 a second) and steers north. The results go in
-// readings.quaternion and readings.vectors.
+// readMag() takes the magnetometer (10 a second) and, when MAG_STEERS_NORTH is on, steers
+// north. The results go in readings.quaternion and readings.vectors.
 //
 // Why: each sensor alone is not enough. The gyro says how the board is turning, which adds
 // up to an orientation that slowly drifts. The accelerometer knows which way is down, but
@@ -17,6 +17,12 @@
 // slow to fix gyro drift; large is quick but jittery.
 const float ACCEL_CORRECTION = 0.005;  // 416 times a second
 const float MAG_CORRECTION = 0.05;     // 10 times a second
+
+// Off, because a motor is a magnet with more magnets spinning inside: on a car the
+// magnetometer swings as the wheels turn and would drag the heading about with it. With
+// this off the heading is the gyro's alone: it starts wherever the board pointed when it
+// was switched on, not at north, and drifts slowly. Turn it on for a board with no motors.
+const bool MAG_STEERS_NORTH = false;
 
 // CLUE boards ship with one of two nearly identical motion chips.
 Adafruit_LSM6DS33 lsm6ds33;
@@ -142,7 +148,7 @@ void correctNorth(const float mag[3]) {
 
 // Raw until the board is calibrated. After that the stored offset comes off, the sphere
 // fit watches for anything the stored offset missed (its own offset should stay near
-// zero), and the reading steers north.
+// zero), and the reading steers north if MAG_STEERS_NORTH is on.
 void readMag() {
   sensors_event_t magEvent;
   lis3mdl.getEvent(&magEvent);
@@ -156,7 +162,7 @@ void readMag() {
     corrected[i] = mag[i] - magCalibration.offset[i];
   }
   float strength = sqrt(corrected[0] * corrected[0] + corrected[1] * corrected[1] + corrected[2] * corrected[2]);
-  if (calibrated() && strength > 20 && strength < 70) {  // Earth's field, not a desk or a magnet
+  if (MAG_STEERS_NORTH && calibrated() && strength > 20 && strength < 70) {  // Earth's field, not a desk or a magnet
     correctNorth(corrected);
   }
   float magNed[3];
