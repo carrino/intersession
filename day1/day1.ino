@@ -15,6 +15,7 @@
 //   Beat.ino          finds the beat in music and flashes the back NeoPixel on it
 //   Touch.ino         the P0, P1 and P2 ring pads as touch pads
 //   Plugins.ino       notices STEMMA QT boards being plugged in
+//   Motors.ino        runs two motors from the motor bonnet, from the buttons or the page
 //   Bluetooth.ino     how the readings get to the page
 //   Name.ino          a name for each board
 //   Storage.ino       small files in the chip's flash, saved so a power cut cannot spoil them
@@ -71,8 +72,12 @@ const int SCREEN_LINES_HZ = 20;  // one line of the screen per tick: 11 lines re
 
 const int SPECTRUM_BANDS = 13;  // the bands Sound.ino splits the mic's sound into
 
+// The page says what it wants of the motors again and again while one of its drive buttons
+// is held. Silence for this long means the page has gone, so the motors stop.
+const uint32_t DRIVE_TIMEOUT_MS = 500;
+
 // Our BLE service, one characteristic per reading. Values are little-endian floats,
-// except buttons and pixel which are bytes. orientation.html lists the same UUIDs.
+// except buttons, pixel and drive which are bytes. orientation.html lists the same UUIDs.
 BLEService sensorService("c10e0001-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic quaternionChar("c10e0002-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic vectorsChar("c10e0003-5a7e-4a6b-9f3e-0b6f2d9a1c01");
@@ -94,6 +99,7 @@ BLECharacteristic nameChar("c10e0014-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // read/wri
 BLECharacteristic eventsChar("c10e0015-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic spectrumChar("c10e0016-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // bytes: one per band
 BLECharacteristic beatChar("c10e0017-5a7e-4a6b-9f3e-0b6f2d9a1c01");
+BLECharacteristic driveChar("c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // writable: motors M1, M2; 1, 0 or -1
 
 // The motion readings, sent together in one packet. The NED pair are the raw readings
 // rotated into the world frame by the orientation and averaged there, where gravity and
@@ -177,6 +183,8 @@ GFXcanvas16 lineCanvas(240, 16);  // one line of size-2 text, drawn in RAM then 
 Adafruit_NeoPixel pixel(1, NEOPIXEL_PIN, NEO_GRB + NEO_KHZ800);
 volatile uint32_t backColor = 0;  // the color the page's picker asked for; Beat.ino flashes over it
 volatile bool backColorChanged = false;
+volatile int8_t pageDrive[2] = {0, 0};  // what the page last asked of motors M1 and M2: 1 forward, -1 back
+volatile uint32_t pageDriveMs = 0;      // and when it asked
 Adafruit_APDS9960 apds9960;
 Adafruit_BMP280 bmp280;
 
@@ -267,6 +275,7 @@ void loop() {
     publish(statsChar);
     checkSensorsAnswer();
     checkPlugins();
+    checkMotors();
     noteLinkSettings();
     stage = STAGE_SCREEN;
     showBleStatus();
@@ -343,12 +352,19 @@ void readLightAndMic() {
 }
 
 // Same as the factory demo: A beeps, B lights the white LEDs on the front. The color
-// sensor reads reflected light, so hold B to light whatever is in front of it.
+// sensor reads reflected light, so hold B to light whatever is in front of it. With the
+// motor bonnet plugged in they run its motors instead: A is M1 and B is M2. A motor whose
+// button is up does what the page's drive buttons ask.
 void handleButtons() {
   uint8_t buttons = (digitalRead(BUTTON_A_PIN) == LOW ? 1 : 0) | (digitalRead(BUTTON_B_PIN) == LOW ? 2 : 0);
   if (buttons != readings.buttons) {
     readings.buttons = buttons;
     publish(buttonsChar);
+  }
+  if (motorsReady()) {
+    runMotor(1, (buttons & 1) ? 1 : pageWants(1));
+    runMotor(2, (buttons & 2) ? 1 : pageWants(2));
+    buttons = 0;  // the motors have the buttons, so no beep and no light
   }
   if (buttons & 1) {
     tone(SPEAKER_PIN, 4000, 100);
@@ -364,6 +380,19 @@ void handleButtons() {
 void onPixelWrite(uint16_t connHandle, BLECharacteristic *chr, uint8_t *rgb, uint16_t len) {
   backColor = pixel.Color(rgb[0], rgb[1], rgb[2]);
   backColorChanged = true;
+}
+
+// Runs when the page's drive buttons write two bytes, one each for motors M1 and M2. Like
+// onPixelWrite() it only notes them; handleButtons() runs the motors.
+void onDriveWrite(uint16_t connHandle, BLECharacteristic *chr, uint8_t *wanted, uint16_t len) {
+  pageDrive[0] = (int8_t)wanted[0];
+  pageDrive[1] = (int8_t)wanted[1];
+  pageDriveMs = millis();
+}
+
+// What the page wants of motor 1 or 2 right now: nothing, once it has gone quiet.
+int pageWants(int motor) {
+  return (millis() - pageDriveMs < DRIVE_TIMEOUT_MS) ? pageDrive[motor - 1] : 0;
 }
 
 void showBackColor() {

@@ -9,10 +9,11 @@
 // this only tells you the wiring works.
 
 // Each is a bit of readings.plugins, in this order, and orientation.html has the same list.
-// The MPR121 and the DRV2605 both answer at 0x5A, so the address cannot tell those apart.
+// The MPR121 and the DRV2605 both answer at 0x5A, so the address cannot tell those apart,
+// and the same goes for the motor bonnet and the NeoDriver at 0x60.
 Sensor plugins[] = {
   {"VL53L4CX", 0x29, false},        // distance
-  {"NeoDriver", 0x60, false},       // NeoPixel strip driver
+  {"Motors/NeoDriver", 0x60, false},  // motor bonnet / NeoPixel strip driver
   {"MPR121/DRV2605", 0x5A, false},  // touch pads / haptic motor
   {"ANO encoder", 0x49, false},     // dial with buttons
   {"PA1010D", 0x10, false},         // GPS
