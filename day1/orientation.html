@@ -33,7 +33,7 @@
     <button id="disconnect" disabled>Disconnect</button>
     <span id="status">Not connected</span>
     <label>Back LED <input type="color" id="pixel" value="#000000" disabled></label>
-    <fieldset id="drive" disabled>Drive
+    <fieldset id="drive" disabled>Drive (or arrow keys)
       <button data-motors="1,1">Fwd</button>
       <button data-motors="-1,1">Left</button>
       <button data-motors="1,-1">Right</button>
@@ -306,11 +306,11 @@
       pixelInput.disabled = false;
 
       // Hold a drive button to run the motor bonnet's motors, and let go to stop.
-      const drive = await service.getCharacteristic(DRIVE_UUID);
+      drive = await service.getCharacteristic(DRIVE_UUID);
+      stopDriving();
       for (const button of driveBox.querySelectorAll('button')) {
-        const [m1, m2] = button.dataset.motors.split(',').map(Number);
-        button.onpointerdown = () => sendDrive(drive, m1, m2);
-        button.onpointerup = button.onpointerleave = button.onpointercancel = () => sendDrive(drive, 0, 0);
+        button.onpointerdown = () => hold(button, button.dataset.motors.split(',').map(Number));
+        button.onpointerup = button.onpointerleave = button.onpointercancel = () => release(button);
       }
       driveBox.disabled = false;
 
@@ -754,18 +754,65 @@
       }
     }
 
-    // Tells the board what motors M1 (the left wheel) and M2 (the right) should do, and keeps
-    // saying it while they are running: the board stops them when it has heard nothing for
-    // half a second, so a page that crashes or goes out of range cannot leave the car driving.
-    // A write that fails is dropped, because the next one or that timeout covers for it.
+    // ---- Driving ----
+    // Each drive button or arrow key being held, and what it asks of motors M1 (the left
+    // wheel) and M2 (the right): 1 forward, -1 back. Two held at once add up, so forward and
+    // left together stop the left wheel and the car curves.
+    const ARROW_KEYS = { ArrowUp: [1, 1], ArrowLeft: [-1, 1], ArrowRight: [1, -1], ArrowDown: [-1, -1] };
+    const driving = new Map();
+    let drive = null;  // the board's drive characteristic, once connected
+
+    function hold(what, motors) {
+      driving.set(what, motors);
+      sendDrive();
+    }
+
+    function release(what) {
+      if (driving.delete(what)) {
+        sendDrive();
+      }
+    }
+
+    function stopDriving() {
+      driving.clear();
+      sendDrive();
+    }
+
+    // Tells the board what the motors should do, and keeps saying it while they are running:
+    // the board stops them when it has heard nothing for half a second, so a page that
+    // crashes or goes out of range cannot leave the car driving. A write that fails is
+    // dropped, because the next one or that timeout covers for it.
     const DRIVE_REPEAT_MS = 200;
     let driveTimer = null;
-    function sendDrive(drive, m1, m2) {
-      const send = () => drive.writeValueWithoutResponse(new Int8Array([m1, m2])).catch(() => {});
+    function sendDrive() {
+      const wanted = [0, 1].map(motor => {
+        const sum = [...driving.values()].reduce((total, motors) => total + motors[motor], 0);
+        return Math.max(-1, Math.min(1, sum));
+      });
+      const send = () => drive.writeValueWithoutResponse(new Int8Array(wanted)).catch(() => {});
       clearInterval(driveTimer);
-      driveTimer = (m1 || m2) ? setInterval(send, DRIVE_REPEAT_MS) : null;
+      driveTimer = (wanted[0] || wanted[1]) ? setInterval(send, DRIVE_REPEAT_MS) : null;
       send();
     }
+
+    // The arrow keys drive too, except while typing in a box. No key-up arrives for a key
+    // let go while another window has the keyboard, so losing the keyboard stops the car.
+    window.addEventListener('keydown', event => {
+      const motors = ARROW_KEYS[event.key];
+      if (!motors || driveBox.disabled || event.target.matches('input, textarea')) {
+        return;
+      }
+      event.preventDefault();  // or the arrows would scroll the page
+      if (!event.repeat) {
+        hold(event.key, motors);
+      }
+    });
+    window.addEventListener('keyup', event => release(event.key));
+    window.addEventListener('blur', () => {
+      if (driving.size) {
+        stopDriving();
+      }
+    });
 
     if (navigator.bluetooth) {
       document.getElementById('connect').onclick = () => connect().catch(err => {

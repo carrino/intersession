@@ -53,8 +53,9 @@ that says what it adds and why. Open the ones your project uses:
 - **Pick a color** for the NeoPixel on the back with the page's Back LED box, and hold
   button B to light the white LEDs for the color sensor.
 - **Plug in the motor bonnet,** with batteries on its power terminals. Button A then runs
-  motor M1 and button B runs M2, and the page's Fwd, Left, Right and Back buttons drive
-  both for as long as one is held. If a wheel turns the wrong way, swap its two wires.
+  motor M1 and button B runs M2, and the page's Fwd, Left, Right and Back buttons, or the
+  keyboard's arrow keys, drive both for as long as one is held. If a wheel turns the wrong
+  way, swap its two wires.
 - **Plug in the 8 by 8 distance sensor** (VL53L5CX). The board stops for about five seconds
   while it sends the sensor its program, then the page draws what the sensor sees under
   the table: 64 squares, brighter the nearer, each with its distance in millimeters. Wave
