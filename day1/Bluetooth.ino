@@ -48,6 +48,11 @@ void setupBle() {
   driveChar.setWriteCallback(onDriveWrite);
   driveChar.begin();
 
+  distanceWantChar.setProperties(CHR_PROPS_WRITE | CHR_PROPS_WRITE_WO_RESP);
+  distanceWantChar.setFixedLen(1);
+  distanceWantChar.setWriteCallback(onDistanceWantWrite);
+  distanceWantChar.begin();
+
   beginCalibrationChar();
   beginNameChar();
 

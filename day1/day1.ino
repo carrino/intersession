@@ -80,8 +80,8 @@ const uint32_t I2C_HZ = 250000;  // the sensors' shared bus; setup() says why no
 const uint32_t DRIVE_TIMEOUT_MS = 500;
 
 // Our BLE service, one characteristic per reading. Values are little-endian floats,
-// except buttons, pixel and drive which are bytes, and distance which is two-byte whole
-// numbers. orientation.html lists the same UUIDs.
+// except buttons, pixel, drive and distanceWant which are bytes, and the two distance ones
+// which are two-byte whole numbers. orientation.html lists the same UUIDs.
 BLEService sensorService("c10e0001-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic quaternionChar("c10e0002-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic vectorsChar("c10e0003-5a7e-4a6b-9f3e-0b6f2d9a1c01");
@@ -105,6 +105,8 @@ BLECharacteristic spectrumChar("c10e0016-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // byte
 BLECharacteristic beatChar("c10e0017-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic driveChar("c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // writable: motors M1, M2; 1, 0 or -1
 BLECharacteristic distanceChar("c10e0019-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // 64 two-byte distances
+BLECharacteristic distanceDetailChar("c10e001a-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // 64 two-byte numbers: one more reading per zone
+BLECharacteristic distanceWantChar("c10e001b-5a7e-4a6b-9f3e-0b6f2d9a1c01");    // writable: which reading that is, a byte
 
 // The motion readings, sent together in one packet. The NED pair are the raw readings
 // rotated into the world frame by the orientation and averaged there, where gravity and
@@ -141,6 +143,7 @@ struct Readings {
   uint8_t buttons;      // bit 0 = A, bit 1 = B
   uint8_t spectrum[SPECTRUM_BANDS];  // loudness of each band, 100 Hz to 8 kHz, 0 to 255
   uint16_t distance[64];  // mm, the 8 by 8 sensor's view a row at a time from the top; 0 is nothing seen
+  uint16_t distanceDetail[64];  // something else the sensor says about each zone; the page picks what
 };
 Readings readings;
 char logLine[64];  // the log line on its way to the page; Log.ino has the ones waiting
@@ -173,6 +176,7 @@ Published published[] = {
   {spectrumChar, readings.spectrum, sizeof(readings.spectrum)},
   {beatChar, readings.beat, sizeof(readings.beat)},
   {distanceChar, readings.distance, sizeof(readings.distance)},
+  {distanceDetailChar, readings.distanceDetail, sizeof(readings.distanceDetail)},
   {logChar, logLine, sizeof(logLine)},
 };
 
@@ -393,6 +397,11 @@ void handleButtons() {
 void onPixelWrite(uint16_t connHandle, BLECharacteristic *chr, uint8_t *rgb, uint16_t len) {
   backColor = pixel.Color(rgb[0], rgb[1], rgb[2]);
   backColorChanged = true;
+}
+
+// Runs when the page picks which of the distance sensor's other readings to see: one byte.
+void onDistanceWantWrite(uint16_t connHandle, BLECharacteristic *chr, uint8_t *wanted, uint16_t len) {
+  chooseDistanceDetail(wanted[0]);
 }
 
 // Runs when the page's drive buttons write two bytes, one each for motors M1 and M2. Like
