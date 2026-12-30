@@ -348,6 +348,33 @@ void loop() {
 // Be quick, with no delay(): the rest of loop() waits while this runs, and the board
 // restarts itself if loop() stops for a second.
 void yourCode(Quaternion before, Quaternion now, float seconds) {
+  // Examples of getting at what is here. None of them run: copy out the lines you want,
+  // without the // marks.
+  //
+  // Keep a number from one call to the next with `static`. This one is a stopwatch:
+  //   static float time = 0;
+  //   time += seconds;
+  //
+  // How fast the board is turning about its z axis, in degrees a second:
+  //   float turning = readings.vectors.gyro[2] * 180 / PI;
+  //
+  // How the board turned between the last call and this one, as a rotation:
+  //   Quaternion turn = before.conj() * now;
+  //
+  // The 8 by 8 sensor, each time it has a new frame: a zone near the middle, how much
+  // nearer that is than a frame ago, and the seconds between the two frames. A zone that
+  // is 0 saw nothing, and a frame whose ms is 0 has not happened yet.
+  //   if (fresh.distance) {
+  //     int ahead = readings.distance.mm[3 * 8 + 3];  // row 3, column 3
+  //     int nearer = readings.distanceBefore.mm[3 * 8 + 3] - ahead;
+  //     float gap = (readings.distance.ms - readings.distanceBefore.ms) / 1000.0;
+  //   }
+  //
+  // See your numbers in the page's log. A few lines a second is plenty, so not on every
+  // call: this goes inside the if above.
+  //     char line[64];
+  //     snprintf(line, sizeof(line), "ahead %d mm, %d nearer in %.2f s", ahead, nearer, gap);
+  //     note(line);
 }
 
 // ---- The sensors that take one call to read ----
