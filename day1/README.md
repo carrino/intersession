@@ -73,7 +73,7 @@ that says what it adds and why. Open the ones your project uses:
   sequence carries on if the phone goes out of range, so keep a hand near the board.
 - **Plug in the 8 by 8 distance sensor** (VL53L5CX). The board stops for about five seconds
   while it sends the sensor its program, then the page draws what the sensor sees under
-  the table: 64 squares, brighter the nearer, each with its distance in millimeters. Wave
-  a hand in front of it to find which side of the picture is which. A second grid beside it
-  shows one of the other things the sensor reports for each zone: pick which from the list
-  above it. The error estimate is how far off the sensor thinks each distance could be.
+  the table, fifteen times a second: 64 squares, each with its distance in millimeters.
+  The nearest square is the brightest and the others dim quickly the farther they are, so
+  the shades compare the squares with each other and the numbers say how far. Wave a hand
+  in front of it to find which side of the picture is which.

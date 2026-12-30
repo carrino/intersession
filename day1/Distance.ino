@@ -3,8 +3,7 @@
 // What it adds: checkDistance() starts the sensor when it is plugged into the STEMMA QT
 // port, and readDistance() puts each new frame in readings.distance: 64 distances in
 // millimeters, a row at a time from the top, and when the frame came. The frame before
-// moves to readings.distanceBefore. The sensor says more about each zone than its
-// distance, and readings.distanceDetail carries whichever of those the page asks to see.
+// moves to readings.distanceBefore.
 //
 // Why: the sensor times a flash of infrared light out to whatever is in front of it and
 // back, for each of 64 directions across a view 45 degrees wide and 45 tall. That makes it
@@ -13,34 +12,21 @@
 // every time it starts, which takes about five seconds.
 
 const int DISTANCE_ADDRESS = 0x29;
-// Frames a second. Each one is 1444 bytes, which at this bus speed takes 60 ms to read, and
-// nothing else in loop() happens meanwhile: the motion chip's samples in that time are
-// skipped. Five a second leaves the loop two thirds of its time.
-const int DISTANCE_HZ = 5;
+// Frames a second: 15 is the most the sensor makes of all 64 zones. Each one takes 13 ms to
+// read at this bus speed, and nothing else in loop() happens meanwhile: the motion chip's
+// samples in that time are skipped. Fifteen a second leaves the loop four fifths of its time.
+const int DISTANCE_HZ = 15;
+// A frame's bytes: 52 of labels, then for each of the 64 zones a byte for how many surfaces
+// it saw, two for the distance and one for the status, each list behind a 4-byte label.
+const int DISTANCE_FRAME_BYTES = 52 + 68 + 132 + 68;
 const uint32_t DISTANCE_QUIET_MS = 2000;  // this long with no frame and it gets started again
 
-// The other things the sensor says about each zone. Every frame carries all of them, which
-// is most of its 1444 bytes, so the page shows one at a time beside the distances to find
-// out which are worth keeping. The order matches DETAILS in orientation.html.
-enum {
-  DETAIL_STATUS,        // the sensor's verdict on the distance: 5 and 9 are good, 255 is nothing seen
-  DETAIL_ERROR,         // mm: how far off the sensor thinks the distance could be
-  DETAIL_TARGETS,       // surfaces seen in the zone: 0 or 1
-  DETAIL_RAW_DISTANCE,  // mm: the distance whether the sensor trusts it or not
-  DETAIL_SIGNAL,        // how much of its own light came back, in thousands of photons a second per detector
-  DETAIL_AMBIENT,       // the room's light, in the same units
-  DETAIL_REFLECTANCE,   // percent: the sensor's guess at how reflective the surface is
-  DETAIL_DETECTORS,     // how many of the zone's light detectors the sensor switched on
-  DETAIL_COUNT
-};
-
 Adafruit_VL53L5CX distanceSensor;
-VL53L5CX_ResultsData distanceFrame;  // everything the sensor says about one frame
+VL53L5CX_ResultsData distanceFrame;  // one frame, as the library unpacks it
 bool distanceAnswered = false;       // on the last check
 bool distanceTried = false;          // started, or found not to be this sensor, since it was plugged in
 bool distanceRunning = false;
 uint32_t distanceFrameMs = 0;  // when the last frame came, or the sensor was started
-volatile uint8_t detailWanted = DETAIL_STATUS;  // the one the page is looking at
 
 // Twice a second: start the sensor once it has answered two checks running, so its plug is
 // all the way in, and start it again if it goes quiet, which is what a blink in its power
@@ -74,43 +60,48 @@ void startDistance() {
   pauseStallCheck();
   distanceRunning = distanceSensor.begin(DISTANCE_ADDRESS, &Wire, I2C_HZ) &&
                     distanceSensor.setResolution(VL53L5CX_RESOLUTION_8X8) &&
-                    distanceSensor.setRangingFrequency(DISTANCE_HZ) && distanceSensor.startRanging();
+                    distanceSensor.setRangingFrequency(DISTANCE_HZ) && startShortFrames();
   resumeStallCheck();
   distanceTried = true;
   distanceFrameMs = millis();
   note(distanceRunning ? "8x8 distance sensor running" : "The sensor at 0x29 is not an 8x8 VL53L5CX, or did not start");
 }
 
-// The page picks which detail to see. Called from the Bluetooth library's task, so it only
-// notes the choice; the next frame carries it.
-void chooseDistanceDetail(int detail) {
-  if (detail >= 0 && detail < DETAIL_COUNT) {
-    detailWanted = detail;
+// Sets the sensor measuring, sending short frames. The library's own startRanging() has it
+// send all nine things it knows about each zone, 1444 bytes a frame, and the only way to
+// choose is to edit the library. So this does what startRanging() does, with the sensor's
+// commands copied from it, and picks three of the nine: surfaces seen, distance and status.
+// The library still reads the frames and unpacks them.
+bool startShortFrames() {
+  VL53L5CX_Configuration *sensor = distanceSensor.getConfig();
+  // Everything a frame can hold, in the sensor's order, then a bit for each part wanted:
+  // the three labels every frame has, and numbers 5, 8 and 10 of the list.
+  uint32_t parts[] = {VL53L5CX_START_BH, VL53L5CX_METADATA_BH, VL53L5CX_COMMONDATA_BH,
+                      VL53L5CX_AMBIENT_RATE_BH, VL53L5CX_SPAD_COUNT_BH, VL53L5CX_NB_TARGET_DETECTED_BH,
+                      VL53L5CX_SIGNAL_RATE_BH, VL53L5CX_RANGE_SIGMA_MM_BH, VL53L5CX_DISTANCE_BH,
+                      VL53L5CX_REFLECTANCE_BH, VL53L5CX_TARGET_STATUS_BH, VL53L5CX_MOTION_DETECT_BH};
+  uint32_t wanted[] = {0b111 | bit(5) | bit(8) | bit(10), 0, 0, 0xC0000000};
+  uint32_t frame[] = {DISTANCE_FRAME_BYTES, 13};  // how long a frame is, and one more than the list is
+  uint8_t start[] = {0x00, 0x03, 0x00, 0x00};
+  uint8_t failed = vl53l5cx_dci_write_data(sensor, (uint8_t *)parts, VL53L5CX_DCI_OUTPUT_LIST, sizeof(parts));
+  failed |= vl53l5cx_dci_write_data(sensor, (uint8_t *)frame, VL53L5CX_DCI_OUTPUT_CONFIG, sizeof(frame));
+  failed |= vl53l5cx_dci_write_data(sensor, (uint8_t *)wanted, VL53L5CX_DCI_OUTPUT_ENABLES, sizeof(wanted));
+  failed |= WrByte(&sensor->platform, 0x7fff, 0x00);
+  failed |= WrByte(&sensor->platform, 0x09, 0x05);
+  failed |= WrByte(&sensor->platform, 0x7fff, 0x02);
+  failed |= WrMulti(&sensor->platform, VL53L5CX_UI_CMD_END - 3, start, sizeof(start));
+  // The sensor answers 3 once it is measuring. It gets two seconds.
+  uint8_t answer[4] = {0};
+  for (int tries = 0; tries < 200 && answer[1] != 3; tries++) {
+    failed |= RdMulti(&sensor->platform, VL53L5CX_UI_CMD_STATUS, answer, sizeof(answer));
+    delay(10);
   }
-}
-
-// One zone's value of the detail the page wants, as the sensor gave it. The big ones are
-// capped to fit two bytes.
-uint16_t zoneDetail(int zone) {
-  switch (detailWanted) {
-    case DETAIL_STATUS:
-      return distanceFrame.target_status[zone];
-    case DETAIL_ERROR:
-      return distanceFrame.range_sigma_mm[zone];
-    case DETAIL_TARGETS:
-      return distanceFrame.nb_target_detected[zone];
-    case DETAIL_RAW_DISTANCE:
-      return max((int)distanceFrame.distance_mm[zone], 0);
-    case DETAIL_SIGNAL:
-      return min(distanceFrame.signal_per_spad[zone], (uint32_t)65535);
-    case DETAIL_AMBIENT:
-      return min(distanceFrame.ambient_per_spad[zone], (uint32_t)65535);
-    case DETAIL_REFLECTANCE:
-      return distanceFrame.reflectance[zone];
-    case DETAIL_DETECTORS:
-      return min(distanceFrame.nb_spads_enabled[zone], (uint32_t)65535);
-  }
-  return 0;
+  // Then it is asked how long its frames are, to be sure it took the list.
+  uint8_t report[12] = {0};
+  failed |= vl53l5cx_dci_read_data(sensor, report, 0x5440, sizeof(report));
+  sensor->data_read_size = DISTANCE_FRAME_BYTES;  // how much the library reads for each frame
+  sensor->streamcount = 255;                      // and its mark for no frame read yet
+  return !failed && answer[1] == 3 && (report[8] | report[9] << 8) == DISTANCE_FRAME_BYTES;
 }
 
 // Takes a frame if the sensor has a new one, and says whether it did. A zone with nothing
@@ -134,10 +125,8 @@ bool readDistance() {
       int status = distanceFrame.target_status[zone];
       bool trusted = status == 5 || status == 9;  // the sensor's two codes for a good reading
       readings.distance.mm[row * 8 + column] = trusted ? max((int)distanceFrame.distance_mm[zone], 1) : 0;
-      readings.distanceDetail[row * 8 + column] = zoneDetail(zone);
     }
   }
   publish(distanceChar);
-  publish(distanceDetailChar);
   return true;
 }

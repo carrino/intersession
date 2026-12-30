@@ -22,9 +22,8 @@
     .face span { display: block; min-height: 1.2em; font-size: 0.9em; }
     #drive { display: inline; border: 0; margin: 0; padding: 0; }
     #spectrum { display: block; margin-top: 0.5em; background: #000; border-radius: 6px; }
-    #distanceView { display: flex; flex-wrap: wrap; gap: 1em; align-items: flex-end; margin-top: 0.5em; }
-    #distanceView[hidden] { display: none; }
-    #distanceView canvas { display: block; background: #000; border-radius: 6px; }
+    #distance { display: block; margin-top: 0.5em; background: #000; border-radius: 6px; }
+    #distance[hidden] { display: none; }
     #data.paused { outline: 1px dashed #888; }
   </style>
 </head>
@@ -52,13 +51,7 @@
     </div>
     <table id="data"></table>
     <canvas id="spectrum" width="208" height="144"></canvas>
-    <div id="distanceView" hidden>
-      <canvas id="distance" width="320" height="320"></canvas>
-      <div>
-        <label>The sensor also says <select id="detail"></select></label>
-        <canvas id="distanceDetail" width="320" height="320"></canvas>
-      </div>
-    </div>
+    <canvas id="distance" width="320" height="320" hidden></canvas>
     <pre id="log"></pre>
     <p>The arrows are the accelerometer and magnetometer rotated into the room's frame by the orientation,
       so they should hold still while the board moves: <span class="accel">down</span> straight at the floor,
@@ -83,7 +76,6 @@
     const SERVICE_UUID = 'c10e0001-5a7e-4a6b-9f3e-0b6f2d9a1c01';
     const PIXEL_UUID = 'c10e000d-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: red, green, blue bytes
     const DRIVE_UUID = 'c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: motors M1 and M2, a byte each: 1 forward, 0 stop, -1 back
-    const DISTANCE_WANT_UUID = 'c10e001b-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: which of DETAILS distanceDetail carries, a byte
     const LOG_UUID = 'c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01';    // text: every note() and warn() on the board
     const CALIBRATION_UUID = 'c10e0011-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // read/write: accel, gyro and mag offsets, 9 floats
     const NAME_UUID = 'c10e0014-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // read/write: the board's name as text, up to 12 characters
@@ -101,7 +93,6 @@
       { uuid: 'c10e0016-5a7e-4a6b-9f3e-0b6f2d9a1c01', bytes: true, fields: [['spectrum', 13, '13 bands, 100 Hz to 8 kHz, drawn below']] },
       { uuid: 'c10e0017-5a7e-4a6b-9f3e-0b6f2d9a1c01', readOnConnect: true, fields: [['beat', 2, "the music's tempo, beats counted"]] },
       { uuid: 'c10e0019-5a7e-4a6b-9f3e-0b6f2d9a1c01', words: true, fields: [['distance', 64, 'mm, the 8 × 8 sensor, drawn below']] },
-      { uuid: 'c10e001a-5a7e-4a6b-9f3e-0b6f2d9a1c01', words: true, fields: [['distanceDetail', 64, 'lowest to highest of the reading chosen below']] },
       { uuid: 'c10e000c-5a7e-4a6b-9f3e-0b6f2d9a1c01', fields: [['mag fit', 5, 'offset x y z, radius µT, faces seen']] },
       { uuid: 'c10e000f-5a7e-4a6b-9f3e-0b6f2d9a1c01', fields: [['stats', 4, 'IMU samples/s, tilt error °, missed updates, stall reboots']] },
       { uuid: 'c10e0012-5a7e-4a6b-9f3e-0b6f2d9a1c01', fields: [['plug-ins', 1, 'STEMMA QT sensors answering']] },
@@ -323,11 +314,6 @@
       }
       driveBox.disabled = false;
 
-      // Tell the board which of the distance sensor's other readings to send, now and on each change.
-      const want = await service.getCharacteristic(DISTANCE_WANT_UUID);
-      detailSelect.onchange = () => want.writeValue(new Uint8Array([detailSelect.selectedIndex])).catch(log);
-      await detailSelect.onchange();
-
       const name = await service.getCharacteristic(NAME_UUID);
       nameInput.value = new TextDecoder().decode(await name.readValue());
       nameInput.onchange = () => sendName(name);
@@ -443,11 +429,6 @@
           const label = seen.length ? `nearest ${Math.min(...seen)} mm` : values.length ? 'nothing in range' : '';
           cells.push(label.padStart(16));  // as wide as 'nothing in range', so the columns never shift
         }
-        if (name === 'distanceDetail') {
-          cells.length = 0;
-          const label = values.length ? `${Math.min(...values)} to ${Math.max(...values)}` : '';
-          cells.push(label.padStart(16));
-        }
         if (name === 'beat' && values.length) {
           cells[0] = (values[0] ? `${Math.round(values[0])} BPM` : 'no steady beat').padStart(14);
           cells[1] = String(values[1]);
@@ -503,47 +484,33 @@
     }
 
     // ---- Distance sensor ----
-    // The 8 by 8 sensor's view: a square per zone, a row at a time from the top, brighter the
-    // nearer, with the distance in millimeters. A dark square with no number saw nothing.
-    // Beside it, the same 64 zones showing one of the other things the sensor reports, as it
-    // reported them, brighter the higher. Both are hidden until frames are arriving.
-    const DISTANCE_FAR_MM = 1000;  // this far and farther are drawn darkest
-    // In the order of the board's DETAIL_ list in Distance.ino.
-    const DETAILS = ['status: 5 and 9 are good, 255 is nothing seen', 'error estimate, mm', 'surfaces seen',
-      'distance, trusted or not, mm', 'signal that came back', 'room light', 'reflectance, %', 'detectors switched on'];
-    const distanceView = document.getElementById('distanceView');
-    const detailSelect = document.getElementById('detail');
-    detailSelect.append(...DETAILS.map(detail => new Option(detail)));
+    // The 8 by 8 sensor's view: a square per zone, a row at a time from the top, with the
+    // distance in millimeters. The nearest zone is the brightest, and the others dim with the
+    // square of how much farther they are, as the sensor's own light does coming back: twice
+    // as far is a quarter as bright. So the shades compare the zones with each other, and the
+    // numbers say how far. A dark square with no number saw nothing. Hidden until frames come.
+    const distanceCanvas = document.getElementById('distance');
 
     function drawDistance() {
-      distanceView.hidden = !(latest.distance && hz.distance > 0);
-      if (distanceView.hidden) {
+      distanceCanvas.hidden = !(latest.distance && hz.distance > 0);
+      if (distanceCanvas.hidden) {
         return;
       }
-      drawZones(document.getElementById('distance'), latest.distance,
-        mm => mm ? 1 - Math.min(mm, DISTANCE_FAR_MM) / DISTANCE_FAR_MM : null);
-      const details = latest.distanceDetail || [];
-      const highest = Math.max(...details, 1);
-      drawZones(document.getElementById('distanceDetail'), details, value => value / highest);
-    }
-
-    // Draws 64 numbers as an 8 by 8 grid. brightness() gives 0 to 1 for a value, or null for
-    // a zone to leave dark and empty.
-    function drawZones(canvas, zones, brightness) {
-      const context = canvas.getContext('2d');
-      const cell = canvas.width / 8;
+      const context = distanceCanvas.getContext('2d');
+      const cell = distanceCanvas.width / 8;
+      const nearest = Math.min(...latest.distance.filter(mm => mm));
       context.font = '11px monospace';
       context.textAlign = 'center';
       context.textBaseline = 'middle';
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      zones.forEach((value, zone) => {
+      context.clearRect(0, 0, distanceCanvas.width, distanceCanvas.height);
+      latest.distance.forEach((mm, zone) => {
         const x = (zone % 8) * cell, y = Math.floor(zone / 8) * cell;
-        const bright = brightness(value);
-        context.fillStyle = bright === null ? '#222' : `hsl(30, 90%, ${15 + 60 * bright}%)`;
+        const bright = (nearest / mm) ** 2;
+        context.fillStyle = mm ? `hsl(30, 90%, ${10 + 75 * bright}%)` : '#161616';
         context.fillRect(x + 1, y + 1, cell - 2, cell - 2);
-        if (bright !== null) {
-          context.fillStyle = bright > 0.5 ? '#000' : '#fff';
-          context.fillText(value, x + cell / 2, y + cell / 2);
+        if (mm) {
+          context.fillStyle = bright > 0.55 ? '#000' : '#fff';  // whichever ink shows better on that shade
+          context.fillText(mm, x + cell / 2, y + cell / 2);
         }
       });
     }
