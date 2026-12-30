@@ -21,6 +21,49 @@ The processor's own documents are large, so they are links rather than copies: t
 and the [Raytac MDBT50Q module](https://cdn-learn.adafruit.com/assets/assets/000/068/544/original/Raytac_MDBT50Q.pdf)
 it sits in.
 
+## The board, front and back
+
+| Front | Back |
+| --- | --- |
+| [![The front of the CLUE: the screen, with a button either side](https://cdn-learn.adafruit.com/assets/assets/000/087/846/medium800/adafruit_products_Clue_top.jpg)](https://cdn-learn.adafruit.com/assets/assets/000/087/846/large1024/adafruit_products_Clue_top.jpg) | [![The back of the CLUE, where the parts are](https://cdn-learn.adafruit.com/assets/assets/000/087/848/medium800/adafruit_products_Clue_pinouts.png)](https://cdn-learn.adafruit.com/assets/assets/000/087/848/large1024/adafruit_products_Clue_pinouts.png) |
+
+Adafruit's photos, from its [CLUE guide](https://learn.adafruit.com/adafruit-clue/pinouts)
+and shown here from Adafruit's site; click one for a larger copy. That guide has a photo
+for each part with the part outlined. The board in the photos is from 2020: newer boards
+have a different motion chip, as the next table says.
+
+**On the front**
+
+- The screen, with button A to its left and button B to its right.
+- Above the screen, the light, gesture and proximity sensor (APDS-9960): the dark window
+  between the two white LEDs.
+- Along the bottom, the five big pads 0, 1, 2, 3V and GND, for alligator clips, and the
+  gold fingers of the edge connector between them. Pads 0, 1 and 2 are the touch pads.
+
+**On the back**, by what is printed on the board next to each part:
+
+| Printed on the board | What it is | Where in the photo |
+| --- | --- | --- |
+| nRF52840 BLE | The processor and its Bluetooth radio, under the metal can; the blue end is the antenna | Top left |
+| STEMMA | The STEMMA QT port, where plug-in boards join the I2C bus | Top, left of the USB socket |
+| (nothing) | Micro USB socket: power, and uploading programs | Top middle |
+| LED | The small red LED | Right of the USB socket |
+| RESET | The reset button; press it twice quickly for the bootloader | Top, right of the LED |
+| 3-6V BATTERY | The battery plug | Top right |
+| NEOPIXEL | The color LED | The white square under the USB socket |
+| (nothing) | The 2 MB flash chip (QSPI), marked 25Q16 | The eight-legged chip under STEMMA |
+| TEMP + PRESSURE | Pressure and temperature sensor (BMP280) | The small silver can with a hole, below the flash chip |
+| HUMIDITY | Humidity and temperature sensor (SHT30) | The black chip right of the silver can |
+| GYRO + ACCEL | The motion sensor | The black chip right of that, by the X, Y and Z arrows |
+| MIC | The microphone | The gold can at the left |
+| MAG | The magnetometer (LIS3MDL) | The small black chip under the microphone |
+| 1.3" TFT | Where the screen's ribbon cable plugs in | The white connector and orange cable, right of middle |
+| (nothing) | The speaker | The black square at the lower right |
+| GND, 3V, #2, #1, #0 | The five big pads again, in the opposite order seen from behind | Along the bottom |
+
+The X, Y and Z arrows printed beside the motion sensor are the directions its readings
+are measured along.
+
 ## Sensors on the CLUE
 
 | Part | What it measures | I2C | File | Source |
