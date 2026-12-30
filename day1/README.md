@@ -52,6 +52,9 @@ that says what it adds and why. Open the ones your project uses:
   floor to over your head shows.
 - **Pick a color** for the NeoPixel on the back with the page's Back LED box, and hold
   button B to light the white LEDs for the color sensor.
+- **Build the car.** Follow Adafruit's
+  [Assemble the chassis](https://learn.adafruit.com/tri-layer-mini-round-robot-chassis-kit/assemble-the-chassis)
+  guide for the round three-layer chassis; it is hard to work out without it.
 - **Plug in the motor bonnet,** with batteries on its power terminals. Button A then runs
   motor M1 and button B runs M2, and the page's Fwd, Left, Right and Back buttons, or the
   keyboard's arrow keys, drive both for as long as one is held. If a wheel turns the wrong
