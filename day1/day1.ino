@@ -3,10 +3,10 @@
 //
 // Needs the Adafruit nRF52 board package and the libraries listed in README.md.
 //
-// This file is the whole picture: the pins, the list of readings, setup() and loop(), and
-// the sensors that take one library call to read. Anything that takes more than that has
-// its own tab next to this one, with a header saying what it adds and why. Open the ones
-// your project uses:
+// This file is the whole picture: the pins, the list of readings, setup() and loop(),
+// yourCode() for what you add, and the sensors that take one library call to read.
+// Anything that takes more than that has its own tab next to this one, with a header
+// saying what it adds and why. Open the ones your project uses:
 //
 //   Orientation.ino   which way the board is facing, from the gyro, accelerometer and compass
 //   Calibration.ino   this board's sensor offsets, kept in its flash
@@ -182,10 +182,11 @@ Published published[] = {
 
 // What loop() is doing, so a stall can be reported. The names match the enum order.
 enum Stage {
-  STAGE_NONE, STAGE_BLE, STAGE_IMU, STAGE_MAG, STAGE_LIGHT_MIC, STAGE_ENVIRONMENT, STAGE_SCREEN, STAGE_DISTANCE, STAGE_COUNT
+  STAGE_NONE, STAGE_BLE, STAGE_IMU, STAGE_MAG, STAGE_LIGHT_MIC, STAGE_ENVIRONMENT, STAGE_SCREEN, STAGE_DISTANCE, STAGE_YOUR_CODE,
+  STAGE_COUNT
 };
 const char *STAGE_NAMES[STAGE_COUNT] = {"nothing", "BLE", "the IMU", "the magnetometer", "the light sensor or mic",
-                                        "the environment sensors", "the screen", "the distance sensor"};
+                                        "the environment sensors", "the screen", "the distance sensor", "your code"};
 volatile Stage stage = STAGE_NONE;
 
 char bleName[24];     // CLUE-<name>, shown on the top line
@@ -244,7 +245,14 @@ void loop() {
   flushPublished();
 
   stage = STAGE_IMU;
-  readImu();
+  float seconds = readImu();  // since the sample before, or 0 when there is no new sample yet
+  if (seconds > 0) {
+    static Quaternion before = currentOrientation();
+    Quaternion now = currentOrientation();
+    stage = STAGE_YOUR_CODE;
+    yourCode(before, now, seconds);
+    before = now;
+  }
   stage = STAGE_LIGHT_MIC;
   updateSpectrum();
   if (every(1000 / QUATERNION_HZ, lastQuaternionMs)) {
@@ -301,6 +309,20 @@ void loop() {
     stage = STAGE_SCREEN;
     showNextLine();
   }
+}
+
+// ---- Your code ----
+
+// The place for your own code. loop() calls this after every motion sample, about 416
+// times a second, once the orientation has been updated:
+//   before, now  the orientation at the last call and at this one; Orientation.ino says
+//                what an orientation is, and Quaternion.h what you can do with one
+//   seconds      the time between the two, about 0.0024
+// The newest of everything else is in `readings`: readings.vectors.gyro, for one, is how
+// fast the board is turning about its x, y and z, in radians per second.
+// Be quick, with no delay(): the rest of loop() waits while this runs, and the board
+// restarts itself if loop() stops for a second.
+void yourCode(Quaternion before, Quaternion now, float seconds) {
 }
 
 // ---- The sensors that take one call to read ----

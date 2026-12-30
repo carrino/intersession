@@ -7,6 +7,9 @@ reading sent over Bluetooth to `orientation.html`. Setting up and running it is 
 ## The sketch's tabs
 
 `day1.ino` is the whole picture: the pins, the list of readings, `setup()` and `loop()`.
+Your own code goes in its `yourCode()`, which `loop()` calls after every motion sample,
+about 416 times a second, with the orientation at the last call, the orientation now and
+the seconds between the two.
 Anything that takes more than one library call has its own tab, starting with a header
 that says what it adds and why. Open the ones your project uses:
 

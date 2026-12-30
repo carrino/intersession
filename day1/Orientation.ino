@@ -3,7 +3,8 @@
 // What it adds: setupImu() starts the motion chip and the magnetometer, readImu() takes
 // each gyro and accelerometer sample (416 a second) and updates the orientation, and
 // readMag() takes the magnetometer (10 a second) and, when MAG_STEERS_NORTH is on, steers
-// north. The results go in readings.quaternion and readings.vectors.
+// north. The results go in readings.quaternion and readings.vectors, and
+// currentOrientation() gives the orientation as a Quaternion.
 //
 // Why: each sensor alone is not enough. The gyro says how the board is turning, which adds
 // up to an orientation that slowly drifts. The accelerometer knows which way is down, but
@@ -77,13 +78,14 @@ void onImuDataReady() {
   sampleReady = true;
 }
 
-// Takes a sample if the chip has one. Data-ready stays high until we read, so also go when
+// Takes a sample if the chip has one, and returns the seconds since the sample before it,
+// or 0 when there was none to take. Data-ready stays high until we read, so also go when
 // it is already high: a sample that landed before the interrupt was attached never produces
 // a rising edge.
-void readImu() {
+float readImu() {
   static uint32_t lastSampleCycles = DWT->CYCCNT;
   if (!sampleReady && !digitalRead(IMU_INTERRUPT_PIN)) {
-    return;
+    return 0;
   }
   sampleReady = false;
   imuSamples++;
@@ -109,6 +111,12 @@ void readImu() {
   float accelNed[3];
   toWorldFrame(accelNed, accel);
   lowPass(readings.vectors.accelNed, accelNed, 0.05);  // about the last 50 ms at 416 Hz
+  return dt;
+}
+
+// The orientation as a Quaternion, for code outside this tab.
+Quaternion currentOrientation() {
+  return orientation;
 }
 
 // Multiplying the orientation on the right applies a rotation in the device's frame;
