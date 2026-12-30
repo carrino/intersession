@@ -2,7 +2,8 @@
 //
 // What it adds: checkDistance() starts the sensor when it is plugged into the STEMMA QT
 // port, and readDistance() puts each new frame in readings.distance: 64 distances in
-// millimeters, a row at a time from the top. The sensor says more about each zone than its
+// millimeters, a row at a time from the top, and when the frame came. The frame before
+// moves to readings.distanceBefore. The sensor says more about each zone than its
 // distance, and readings.distanceDetail carries whichever of those the page asks to see.
 //
 // Why: the sensor times a flash of infrared light out to whatever is in front of it and
@@ -12,7 +13,7 @@
 // every time it starts, which takes about five seconds.
 
 const int DISTANCE_ADDRESS = 0x29;
-// Frames a second. Each one is 1300 bytes, which at this bus speed takes 60 ms to read, and
+// Frames a second. Each one is 1444 bytes, which at this bus speed takes 60 ms to read, and
 // nothing else in loop() happens meanwhile: the motion chip's samples in that time are
 // skipped. Five a second leaves the loop two thirds of its time.
 const int DISTANCE_HZ = 5;
@@ -38,7 +39,7 @@ VL53L5CX_ResultsData distanceFrame;  // everything the sensor says about one fra
 bool distanceAnswered = false;       // on the last check
 bool distanceTried = false;          // started, or found not to be this sensor, since it was plugged in
 bool distanceRunning = false;
-uint32_t distanceFrameMs = 0;  // when the last frame came
+uint32_t distanceFrameMs = 0;  // when the last frame came, or the sensor was started
 volatile uint8_t detailWanted = DETAIL_STATUS;  // the one the page is looking at
 
 // Twice a second: start the sensor once it has answered two checks running, so its plug is
@@ -112,13 +113,19 @@ uint16_t zoneDetail(int zone) {
   return 0;
 }
 
-// Takes a frame if the sensor has a new one. A zone with nothing in range, or with a
-// reading the sensor does not trust, is 0.
-void readDistance() {
-  if (!distanceRunning || !distanceSensor.isDataReady() || !distanceSensor.getRangingData(&distanceFrame)) {
-    return;
+// Takes a frame if the sensor has a new one, and says whether it did. A zone with nothing
+// in range, or with a reading the sensor does not trust, is 0.
+bool readDistance() {
+  if (!distanceRunning || !distanceSensor.isDataReady()) {
+    return false;
   }
-  distanceFrameMs = millis();
+  uint32_t readyMs = millis();  // before the read, which takes a while
+  if (!distanceSensor.getRangingData(&distanceFrame)) {
+    return false;
+  }
+  distanceFrameMs = readyMs;
+  readings.distanceBefore = readings.distance;
+  readings.distance.ms = readyMs;
   for (int row = 0; row < 8; row++) {
     for (int column = 0; column < 8; column++) {
       // The sensor numbers its zones its own way. This is the order Adafruit's examples
@@ -126,10 +133,11 @@ void readDistance() {
       int zone = (7 - row) + 8 * (7 - column);
       int status = distanceFrame.target_status[zone];
       bool trusted = status == 5 || status == 9;  // the sensor's two codes for a good reading
-      readings.distance[row * 8 + column] = trusted ? max((int)distanceFrame.distance_mm[zone], 1) : 0;
+      readings.distance.mm[row * 8 + column] = trusted ? max((int)distanceFrame.distance_mm[zone], 1) : 0;
       readings.distanceDetail[row * 8 + column] = zoneDetail(zone);
     }
   }
   publish(distanceChar);
   publish(distanceDetailChar);
+  return true;
 }

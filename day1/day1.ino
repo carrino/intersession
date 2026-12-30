@@ -120,6 +120,15 @@ struct Vectors {
   float magNed[3];    // microtesla
 };
 
+// One frame from the 8 by 8 distance sensor. The time is when loop() noticed the frame, not
+// when the sensor made it: up to about a tenth of a second later, by an amount that
+// changes, since loop() looks ten times a second. So the gap between two frames' times
+// wobbles, and a speed worked out from one pair of frames wobbles with it.
+struct DistanceFrame {
+  uint16_t mm[64];  // the sensor's view a row at a time from the top; 0 is nothing seen
+  uint32_t ms;      // when it came, on millis()'s clock; 0 is no frame yet
+};
+
 // The latest reading from every sensor. The screen and BLE both read from here.
 struct Readings {
   float quaternion[4];  // w, x, y, z
@@ -142,10 +151,20 @@ struct Readings {
                         // beats counted since power-on; sent on each beat
   uint8_t buttons;      // bit 0 = A, bit 1 = B
   uint8_t spectrum[SPECTRUM_BANDS];  // loudness of each band, 100 Hz to 8 kHz, 0 to 255
-  uint16_t distance[64];  // mm, the 8 by 8 sensor's view a row at a time from the top; 0 is nothing seen
+  DistanceFrame distance;        // the 8 by 8 sensor's newest frame
+  DistanceFrame distanceBefore;  // and the one before it, to see what changed and how fast
   uint16_t distanceDetail[64];  // something else the sensor says about each zone; the page picks what
 };
 Readings readings;
+
+// Which of the slower readings are new since yourCode() last ran. loop() sets one when its
+// reading is taken and clears them all after each call. The motion chip's readings are new
+// on every call, so they have no flag.
+struct Fresh {
+  bool mag;       // readings.vectors.mag: ten a second
+  bool distance;  // readings.distance: whenever the 8 by 8 sensor finishes a frame
+};
+Fresh fresh;
 char logLine[64];  // the log line on its way to the page; Log.ino has the ones waiting
 
 // Our BLE "database". Each value lives in its characteristic, where anyone can read it.
@@ -175,7 +194,7 @@ Published published[] = {
   {eventsChar, readings.events, sizeof(readings.events)},
   {spectrumChar, readings.spectrum, sizeof(readings.spectrum)},
   {beatChar, readings.beat, sizeof(readings.beat)},
-  {distanceChar, readings.distance, sizeof(readings.distance)},
+  {distanceChar, readings.distance.mm, sizeof(readings.distance.mm)},
   {distanceDetailChar, readings.distanceDetail, sizeof(readings.distanceDetail)},
   {logChar, logLine, sizeof(logLine)},
 };
@@ -252,6 +271,7 @@ void loop() {
     stage = STAGE_YOUR_CODE;
     yourCode(before, now, seconds);
     before = now;
+    fresh = Fresh();  // seen: nothing is new again until it is next read
   }
   stage = STAGE_LIGHT_MIC;
   updateSpectrum();
@@ -273,11 +293,14 @@ void loop() {
   if (every(1000 / DEBUG_HZ, lastDebugMs)) {
     stage = STAGE_MAG;
     readMag();
+    fresh.mag = true;
     stage = STAGE_LIGHT_MIC;
     readLightAndMic();
     readTouch();
     stage = STAGE_DISTANCE;
-    readDistance();
+    if (readDistance()) {
+      fresh.distance = true;
+    }
     stage = STAGE_ENVIRONMENT;
     readings.pressure = bmp280.readPressure() / 100;  // often, so altitude follows the board up and down
     publish(vectorsChar);
@@ -319,7 +342,9 @@ void loop() {
 //                what an orientation is, and Quaternion.h what you can do with one
 //   seconds      the time between the two, about 0.0024
 // The newest of everything else is in `readings`: readings.vectors.gyro, for one, is how
-// fast the board is turning about its x, y and z, in radians per second.
+// fast the board is turning about its x, y and z, in radians per second. The motion
+// readings are new on every call. The slower ones are not, and `fresh` says which of them
+// have changed since the last call.
 // Be quick, with no delay(): the rest of loop() waits while this runs, and the board
 // restarts itself if loop() stops for a second.
 void yourCode(Quaternion before, Quaternion now, float seconds) {
