@@ -36,6 +36,7 @@ void setupBle() {
   sensorService.begin();  // characteristics join the most recently begun service
   for (Published &p : published) {
     beginNotifyChar(p.chr, p.len);
+    p.chr.write(p.value, p.len);  // until first written, a read gets whatever was in memory
   }
 
   pixelChar.setProperties(CHR_PROPS_READ | CHR_PROPS_WRITE | CHR_PROPS_WRITE_WO_RESP);
