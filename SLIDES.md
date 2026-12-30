@@ -225,9 +225,9 @@ SCL, black GND.
 Trigger on SDA falling. The bus is busy: a 14-byte motion read every 2.4 ms, so zoom into
 one to see the address, the register, and the acknowledgements.
 
-For one message at a time, upload `i2cDemo`: its bus is silent until a button is pressed. Its
-[README](i2cDemo/README.md) has each message's bytes, and where to clip on when the car's
-chain has taken every STEMMA QT port.
+For one message at a time, upload `i2cDemo`: its bus is silent until a button is pressed,
+and it needs nothing plugged in. One button sends an address nobody answers; the other
+reads the pressure sensor's part number. Its [README](i2cDemo/README.md) has the bytes.
 
 **Story:** a finger there made the board reboot "stuck in the IMU". 4.7 kΩ pull-ups times
 about 150 pF of bus plus finger gives a rise time near 600 ns, twice the 400 kHz limit.
