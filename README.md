@@ -93,7 +93,7 @@ The **Recalibrate** button on the page starts over, and brings the name box back
    Bluetooth name on the top line.
 4. Open the day's web page, such as `day1/orientation.html`, in Chrome or Edge. Click
    **Connect** and pick your board's name. The name on the board's screen turns from
-   yellow to green.
+   yellow to green. For driving the car there is a second page, `day1/drive.html`.
 5. When you are done, click **Disconnect**, or close the page. Only one laptop or phone
    can be connected to a board at a time.
 6. Save your work as you go: in GitHub Desktop, write a line saying what you changed and

@@ -53,6 +53,11 @@ void setupBle() {
   distanceWantChar.setWriteCallback(onDistanceWantWrite);
   distanceWantChar.begin();
 
+  goChar.setProperties(CHR_PROPS_WRITE | CHR_PROPS_WRITE_WO_RESP);
+  goChar.setFixedLen(1);
+  goChar.setWriteCallback(onGoWrite);
+  goChar.begin();
+
   beginCalibrationChar();
   beginNameChar();
 

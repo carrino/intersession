@@ -17,6 +17,7 @@
 //   Plugins.ino       notices STEMMA QT boards being plugged in
 //   Motors.ino        runs two motors from the motor bonnet, from the buttons or the page
 //   Distance.ino      the 8 by 8 distance sensor: 64 distances, a small depth camera
+//   Go.ino            the page's Go buttons and Stop: when yourCode() runs and has the motors
 //   Bluetooth.ino     how the readings get to the page
 //   Name.ino          a name for each board
 //   Storage.ino       small files in the chip's flash, saved so a power cut cannot spoil them
@@ -107,6 +108,8 @@ BLECharacteristic driveChar("c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // writabl
 BLECharacteristic distanceChar("c10e0019-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // 64 two-byte distances
 BLECharacteristic distanceDetailChar("c10e001a-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // 64 two-byte numbers: one more reading per zone
 BLECharacteristic distanceWantChar("c10e001b-5a7e-4a6b-9f3e-0b6f2d9a1c01");    // writable: which reading that is, a byte
+BLECharacteristic goChar("c10e001c-5a7e-4a6b-9f3e-0b6f2d9a1c01");     // writable: the Go button pressed, a byte, or 0 for Stop
+BLECharacteristic goingChar("c10e001d-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // a byte: which Go button's sequence is on, 0 for none
 
 // The motion readings, sent together in one packet. The NED pair are the raw readings
 // rotated into the world frame by the orientation and averaged there, where gravity and
@@ -150,6 +153,7 @@ struct Readings {
   float beat[2];        // the music's tempo in beats per minute, 0 when there is no steady beat, and
                         // beats counted since power-on; sent on each beat
   uint8_t buttons;      // bit 0 = A, bit 1 = B
+  uint8_t going;        // which Go button's sequence is on, 0 for none, as the page was last told
   uint8_t spectrum[SPECTRUM_BANDS];  // loudness of each band, 100 Hz to 8 kHz, 0 to 255
   DistanceFrame distance;        // the 8 by 8 sensor's newest frame
   DistanceFrame distanceBefore;  // and the one before it, to see what changed and how fast
@@ -163,8 +167,14 @@ Readings readings;
 struct Fresh {
   bool mag;       // readings.vectors.mag: ten a second
   bool distance;  // readings.distance: whenever the 8 by 8 sensor finishes a frame
+  bool go;        // a Go button was pressed: this is the first call of its sequence
 };
 Fresh fresh;
+
+// Which of the page's Go buttons is on, 1 to 3, and 0 when none is. While one is on,
+// yourCode() is called and the motors are its to run. Stop on the page, either button on
+// the board, or yourCode() setting this to 0 ends that. Go.ino has how.
+volatile uint8_t go = 0;
 char logLine[64];  // the log line on its way to the page; Log.ino has the ones waiting
 
 // Our BLE "database". Each value lives in its characteristic, where anyone can read it.
@@ -187,6 +197,7 @@ Published published[] = {
   {proximityChar, &readings.proximity, sizeof(readings.proximity)},
   {micChar, &readings.mic, sizeof(readings.mic)},
   {buttonsChar, &readings.buttons, sizeof(readings.buttons)},
+  {goingChar, &readings.going, sizeof(readings.going)},
   {magFitChar, readings.magFit, sizeof(readings.magFit)},
   {statsChar, readings.stats, sizeof(readings.stats)},
   {pluginsChar, &readings.plugins, sizeof(readings.plugins)},
@@ -263,15 +274,19 @@ void loop() {
   sendLog();
   flushPublished();
 
+  bool going = checkGo();  // one of the page's Go buttons is on
+
   stage = STAGE_IMU;
   float seconds = readImu();  // since the sample before, or 0 when there is no new sample yet
   if (seconds > 0) {
     static Quaternion before = currentOrientation();
     Quaternion now = currentOrientation();
-    stage = STAGE_YOUR_CODE;
-    yourCode(before, now, seconds);
+    if (going) {
+      stage = STAGE_YOUR_CODE;
+      yourCode(before, now, seconds);
+      fresh = Fresh();  // seen: nothing is new again until it is next read
+    }
     before = now;
-    fresh = Fresh();  // seen: nothing is new again until it is next read
   }
   stage = STAGE_LIGHT_MIC;
   updateSpectrum();
@@ -336,11 +351,14 @@ void loop() {
 
 // ---- Your code ----
 
-// The place for your own code. loop() calls this after every motion sample, about 416
-// times a second, once the orientation has been updated:
-//   before, now  the orientation at the last call and at this one; Orientation.ino says
-//                what an orientation is, and Quaternion.h what you can do with one
+// The place for your own code. While one of the page's Go buttons is on, loop() calls this
+// after every motion sample, about 416 times a second, once the orientation has been
+// updated:
+//   before, now  the orientation at the sample before and at this one; Orientation.ino
+//                says what an orientation is, and Quaternion.h what you can do with one
 //   seconds      the time between the two, about 0.0024
+// `go` says which Go button, 1 to 3, and until Stop the motors are yours: runMotor(1, 1)
+// is M1 forward, -1 is backward and 0 is stopped. Set go = 0 when your sequence is done.
 // The newest of everything else is in `readings`: readings.vectors.gyro, for one, is how
 // fast the board is turning about its x, y and z, in radians per second. The motion
 // readings are new on every call. The slower ones are not, and `fresh` says which of them
@@ -351,9 +369,22 @@ void yourCode(Quaternion before, Quaternion now, float seconds) {
   // Examples of getting at what is here. None of them run: copy out the lines you want,
   // without the // marks.
   //
-  // Keep a number from one call to the next with `static`. This one is a stopwatch:
+  // Keep a number from one call to the next with `static`. This one is a stopwatch that
+  // starts again each time a Go button is pressed:
   //   static float time = 0;
+  //   if (fresh.go) {
+  //     time = 0;
+  //   }
   //   time += seconds;
+  //
+  // Go 1 drives forward for two seconds. Setting go to 0 ends it, which stops both motors:
+  //   if (go == 1) {
+  //     runMotor(1, 1);
+  //     runMotor(2, 1);
+  //     if (time > 2) {
+  //       go = 0;
+  //     }
+  //   }
   //
   // How fast the board is turning about its z axis, in degrees a second:
   //   float turning = readings.vectors.gyro[2] * 180 / PI;
@@ -445,12 +476,19 @@ void readLightAndMic() {
 // Same as the factory demo: A beeps, B lights the white LEDs on the front. The color
 // sensor reads reflected light, so hold B to light whatever is in front of it. With the
 // motor bonnet plugged in they run its motors instead: A is M1 and B is M2. A motor whose
-// button is up does what the page's drive buttons ask.
+// button is up does what the page's drive buttons ask. While a Go button's sequence is on
+// the motors are yourCode()'s, and all a button does is stop it.
 void handleButtons() {
   uint8_t buttons = (digitalRead(BUTTON_A_PIN) == LOW ? 1 : 0) | (digitalRead(BUTTON_B_PIN) == LOW ? 2 : 0);
   if (buttons != readings.buttons) {
     readings.buttons = buttons;
     publish(buttonsChar);
+  }
+  if (buttonStops(buttons)) {
+    buttons = 0;  // that press has done its job
+  }
+  if (go != 0) {
+    return;  // the motors are yourCode()'s
   }
   if (motorsReady()) {
     runMotor(1, (buttons & 1) ? 1 : pageWants(1));
@@ -476,6 +514,12 @@ void onPixelWrite(uint16_t connHandle, BLECharacteristic *chr, uint8_t *rgb, uin
 // Runs when the page picks which of the distance sensor's other readings to see: one byte.
 void onDistanceWantWrite(uint16_t connHandle, BLECharacteristic *chr, uint8_t *wanted, uint16_t len) {
   chooseDistanceDetail(wanted[0]);
+}
+
+// Runs when the page's Go or Stop button writes a byte: which Go button, or 0 for Stop.
+// Go.ino's checkGo() acts on it.
+void onGoWrite(uint16_t connHandle, BLECharacteristic *chr, uint8_t *wanted, uint16_t len) {
+  go = wanted[0];
 }
 
 // Runs when the page's drive buttons write two bytes, one each for motors M1 and M2. Like

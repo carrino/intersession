@@ -7,9 +7,10 @@ reading sent over Bluetooth to `orientation.html`. Setting up and running it is 
 ## The sketch's tabs
 
 `day1.ino` is the whole picture: the pins, the list of readings, `setup()` and `loop()`.
-Your own code goes in its `yourCode()`, which `loop()` calls after every motion sample,
-about 416 times a second, with the orientation at the last call, the orientation now and
-the seconds between the two. Slower readings do not change on every call: `fresh` says
+Your own code goes in its `yourCode()`. While one of the Go buttons on `drive.html` is on,
+`loop()` calls it after every motion sample, about 416 times a second, with the
+orientation at the sample before, the orientation now and the seconds between the two,
+and the motors are its to run. Slower readings do not change on every call: `fresh` says
 which have, and the distance sensor's last two frames are kept, each with its time.
 Anything that takes more than one library call has its own tab, starting with a header
 that says what it adds and why. Open the ones your project uses:
@@ -25,6 +26,7 @@ that says what it adds and why. Open the ones your project uses:
 | `Plugins` | Notices STEMMA QT boards being plugged in |
 | `Motors` | Runs two motors from the motor bonnet, from the buttons or the page |
 | `Distance` | The 8 by 8 distance sensor: 64 distances, a small depth camera |
+| `Go` | The page's Go buttons and Stop: when `yourCode()` runs and has the motors |
 | `Bluetooth` | How the readings get to the page |
 | `Name` | A name for each board |
 | `Storage` | Small files in the chip's flash, saved so a power cut cannot spoil them |
@@ -63,6 +65,12 @@ that says what it adds and why. Open the ones your project uses:
   motor M1 and button B runs M2, and the page's Fwd, Left, Right and Back buttons, or the
   keyboard's arrow keys, drive both for as long as one is held. If a wheel turns the wrong
   way, swap its two wires.
+- **Drive it from a phone.** `drive.html` is a second, smaller page for driving: a cross
+  of hold-to-drive buttons, three Go buttons and a big Stop. A Go button starts that
+  sequence in `yourCode()`, which gets the motors until it sets `go` to 0 or something
+  stops it: Stop on the page, the space bar, or either button on the board. Stop does not
+  ask your code to stop. It stops the motors and your code is no longer called. A
+  sequence carries on if the phone goes out of range, so keep a hand near the board.
 - **Plug in the 8 by 8 distance sensor** (VL53L5CX). The board stops for about five seconds
   while it sends the sensor its program, then the page draws what the sensor sees under
   the table: 64 squares, brighter the nearer, each with its distance in millimeters. Wave
