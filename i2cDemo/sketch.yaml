@@ -2,7 +2,7 @@
 default_fqbn: adafruit:nrf52:cluenrf52840
 
 # arduino-cli build profile, for checking the build from a terminal:
-#   arduino-cli compile --profile clue day2
+#   arduino-cli compile --profile clue i2cDemo
 # The board package and libraries are pinned to the same versions as day 1.
 profiles:
   clue:

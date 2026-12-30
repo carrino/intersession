@@ -1,4 +1,4 @@
-// Day 2: one I2C message for each button press, to look at on a scope.
+// I2C demo: one I2C message for each button press, to look at on a scope.
 //
 // The day 1 sketch sends hundreds of messages a second down the I2C bus, so a scope shows
 // a blur of them. This one keeps the bus silent until a button is pressed:

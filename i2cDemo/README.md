@@ -1,4 +1,4 @@
-# Day 2: one I2C message per button press
+# I2C demo: one I2C message per button press
 
 A sketch for looking at I2C on a scope. The day 1 sketch sends hundreds of messages a
 second, so a scope shows a blur of them. This one keeps the bus silent until a button is
@@ -17,7 +17,7 @@ Upload it the same way as day 1: the steps are in the [main README](../README.md
 
 ## The sketch's tabs
 
-`day2.ino` has the pins, `setup()`, `loop()` and button A's message.
+`i2cDemo.ino` has the pins, `setup()`, `loop()` and button A's message.
 
 | Tab | What it is |
 |---|---|
