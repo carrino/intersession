@@ -133,6 +133,11 @@ The **Recalibrate** button on the page starts over, and brings the name box back
   seconds and even the stall check above did not get to report where. That points at a
   crash or something holding the whole processor, not a stuck sensor. The line also shows
   on the page when it next connects. Note what the board was doing.
+- **The serial monitor fills with `[BLE   ]` lines:** Tools > Debug is set above Level 0.
+  At the higher levels the board package prints a line for everything the radio does,
+  which buries the sketch's own lines and slows the loop. Set **Tools > Debug** to
+  **Level 0 (Release)** and upload again. The sketch's lines also show under the table on
+  the web page, with no cable.
 - **"Adafruit CLUE" is not in the board list:** step 3 of the setup did not finish.
 - **A `.h` file is not found:** step 4 did not finish, or the sketch was opened from a copy
   of the `.ino` file on its own instead of from its folder.

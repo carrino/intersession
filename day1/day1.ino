@@ -496,9 +496,7 @@ void handleButtons() {
     buttons = 0;  // the motors have the buttons, so no beep and no light
   }
   if (buttons & 1) {
-    tone(SPEAKER_PIN, 4000, 100);
-  } else {
-    tone(SPEAKER_PIN, 0);
+    tone(SPEAKER_PIN, 4000, 100);  // a tenth of a second: it stops by itself once the button is let go
   }
   digitalWrite(WHITE_LED_PIN, (buttons & 2) ? HIGH : LOW);
 }
