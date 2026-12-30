@@ -1,0 +1,19 @@
+# Arduino IDE 2 reads default_fqbn and selects the CLUE board when this sketch is opened.
+default_fqbn: adafruit:nrf52:cluenrf52840
+
+# arduino-cli build profile, for checking the build from a terminal:
+#   arduino-cli compile --profile clue day2
+# The board package and libraries are pinned to the same versions as day 1.
+profiles:
+  clue:
+    fqbn: adafruit:nrf52:cluenrf52840
+    platforms:
+      - platform: adafruit:nrf52 (1.7.0)
+        platform_index_url: https://adafruit.github.io/arduino-board-index/package_adafruit_index.json
+    libraries:
+      - Adafruit ST7735 and ST7789 Library (1.12.0)
+      # Pulled in by the library above.
+      - Adafruit GFX Library (1.13.0)
+      - Adafruit BusIO (1.17.4)
+
+default_profile: clue

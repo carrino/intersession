@@ -9,6 +9,7 @@ doing.
 - [Every day](#every-day): upload, connect, save your work
 - [When something goes wrong](#when-something-goes-wrong)
 - [What is in day 1](day1/README.md): the sketch's tabs, and things to try
+- [What is in day 2](day2/README.md): one I2C message per button press, to look at on a scope
 
 The [`datasheets`](datasheets/README.md) folder has the CLUE's schematic and pinout and the
 datasheet for every sensor on it or in the parts order.

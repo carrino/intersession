@@ -225,6 +225,10 @@ SCL, black GND.
 Trigger on SDA falling. The bus is busy: a 14-byte motion read every 2.4 ms, so zoom into
 one to see the address, the register, and the acknowledgements.
 
+For one message at a time, upload `day2`: its bus is silent until a button is pressed. Its
+[README](day2/README.md) has each message's bytes, and where to clip on when the car's
+chain has taken every STEMMA QT port.
+
 **Story:** a finger there made the board reboot "stuck in the IMU". 4.7 kΩ pull-ups times
 about 150 pF of bus plus finger gives a rise time near 600 ns, twice the 400 kHz limit.
 Dropping to 250 kHz fixed a resting finger; a hard squeeze still bridges the two lines.
