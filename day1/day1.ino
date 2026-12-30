@@ -67,7 +67,7 @@ Sensor sensors[] = {
 const int SHT30_ADDRESS = 0x44;
 
 // How often each group of readings is sent, in packets per second.
-const int QUATERNION_HZ = 30;  // the orientation, plus checking the buttons, taps and falls
+const int QUATERNION_HZ = 30;  // the orientation, plus checking the buttons, taps, falls and distance
 const int DEBUG_HZ = 10;       // accel, gyro, mag, color, proximity, mic, touch, pressure
 const int SLOW_HZ = 2;         // temperature, humidity, mag fit, stats
 const int SCREEN_LINES_HZ = 20;  // one line of the screen per tick: 11 lines refresh every 0.55 s
@@ -121,8 +121,8 @@ struct Vectors {
 };
 
 // One frame from the 8 by 8 distance sensor. The time is when loop() noticed the frame, not
-// when the sensor made it: up to about a tenth of a second later, by an amount that
-// changes, since loop() looks ten times a second. So the gap between two frames' times
+// when the sensor made it: up to about a thirtieth of a second later, by an amount that
+// changes, since loop() looks 30 times a second. So the gap between two frames' times
 // wobbles, and a speed worked out from one pair of frames wobbles with it.
 struct DistanceFrame {
   uint16_t mm[64];  // the sensor's view a row at a time from the top; 0 is nothing seen
@@ -289,6 +289,10 @@ void loop() {
       backColorChanged = false;
       showBackColor();
     }
+    stage = STAGE_DISTANCE;
+    if (readDistance()) {  // asked this often so a frame's time is close to when it was made
+      fresh.distance = true;
+    }
   }
   if (every(1000 / DEBUG_HZ, lastDebugMs)) {
     stage = STAGE_MAG;
@@ -297,10 +301,6 @@ void loop() {
     stage = STAGE_LIGHT_MIC;
     readLightAndMic();
     readTouch();
-    stage = STAGE_DISTANCE;
-    if (readDistance()) {
-      fresh.distance = true;
-    }
     stage = STAGE_ENVIRONMENT;
     readings.pressure = bmp280.readPressure() / 100;  // often, so altitude follows the board up and down
     publish(vectorsChar);
