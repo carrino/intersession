@@ -4,14 +4,58 @@ Code for the Adafruit CLUE board. Each day lives in its own folder with a sketch
 after the folder, for example `day1/day1.ino`, and a web page that shows what the board is
 doing.
 
+- [Getting started checklist](#getting-started-checklist): start here
 - [Set up your laptop](#set-up-your-laptop): once
 - [Set up a board](#set-up-a-board): once per board
 - [Every day](#every-day): upload, connect, save your work
 - [When something goes wrong](#when-something-goes-wrong)
 - [What is in day 1](day1/README.md): the sketch's tabs, and things to try
+- [The I2C demo](i2cDemo/README.md): one I2C message per button press, to look at on a scope
 
 The [`datasheets`](datasheets/README.md) folder has the CLUE's schematic and pinout and the
 datasheet for every sensor on it or in the parts order.
+
+## Getting started checklist
+
+Work down the list. Each part links to the steps for it further down this page.
+
+**Your laptop, once, before the first day:** [Set up your laptop](#set-up-your-laptop)
+
+- [ ] Install the Arduino IDE, the Adafruit nRF52 boards and the libraries.
+- [ ] Have Chrome or Edge.
+- [ ] Fork the class repository and clone your fork.
+- [ ] Open `day1/day1.ino` and press Verify. No errors means the laptop is ready.
+
+**Your board, once:** [Set up a board](#set-up-a-board)
+
+- [ ] Upload `day1` to it.
+- [ ] Open the [debug page](https://carrino.github.io/intersession/day1/orientation.html)
+      and connect to your board.
+- [ ] Name the board.
+- [ ] Do the calibration: six faces toward the floor in the air, then set it down.
+- [ ] Check it: the picture on the page follows the board and the two arrows hold still.
+
+**Your car, once:** the last four of [Things to try](day1/README.md#things-to-try-once-it-is-running)
+
+- [ ] Build the chassis with Adafruit's
+      [Assemble the chassis](https://learn.adafruit.com/tri-layer-mini-round-robot-chassis-kit/assemble-the-chassis)
+      guide.
+- [ ] Plug in the 8 by 8 distance sensor, and the motor bonnet into the sensor's second
+      socket: the bonnet, the board the motors wire to, has only one.
+- [ ] Put batteries on the bonnet. Button A runs one wheel and B the other. If a wheel
+      turns the wrong way, swap its two wires.
+- [ ] Look for the sensor's grid of distances on the debug page.
+- [ ] Open the [drive page](https://carrino.github.io/intersession/day1/drive.html) on a
+      phone and drive. Find Stop before you need it.
+
+**Each day after that:** [Every day](#every-day)
+
+- [ ] Get the class's updates: Sync fork on GitHub, then Pull.
+- [ ] Upload the day's sketch and connect a page.
+- [ ] Commit as you go, and Push at the end of the day.
+
+The two page links are the class's copies, and they are the easy way to get a page onto a
+phone. Once you have changed a page, open your own from your clone instead.
 
 ## Set up your laptop
 
@@ -29,7 +73,8 @@ Once. A Windows or Mac laptop you are allowed to install software on.
    Install. When it asks about dependencies, choose **Install all**. That one install brings
    in every library the CLUE sketches use. It downloads about fifty libraries, so give it a
    few minutes; if the IDE is still showing "Processing" after the last one, quit and reopen
-   it. Everything is already installed at that point.
+   it. Everything is already installed at that point. Then search for `Adafruit VL53L5CX`,
+   the car's distance sensor, and install that as well.
 5. Make sure you have Chrome or Edge. The web pages use Web Bluetooth, which only those
    browsers have.
 
@@ -92,7 +137,7 @@ The **Recalibrate** button on the page starts over, and brings the name box back
    Bluetooth name on the top line.
 4. Open the day's web page, such as `day1/orientation.html`, in Chrome or Edge. Click
    **Connect** and pick your board's name. The name on the board's screen turns from
-   yellow to green.
+   yellow to green. For driving the car there is a second page, `day1/drive.html`.
 5. When you are done, click **Disconnect**, or close the page. Only one laptop or phone
    can be connected to a board at a time.
 6. Save your work as you go: in GitHub Desktop, write a line saying what you changed and
@@ -132,6 +177,14 @@ The **Recalibrate** button on the page starts over, and brings the name box back
   seconds and even the stall check above did not get to report where. That points at a
   crash or something holding the whole processor, not a stuck sensor. The line also shows
   on the page when it next connects. Note what the board was doing.
+- **The serial monitor fills with `[BLE   ]` lines, or the board keeps rebooting with
+  `Rebooted by the watchdog` while the serial monitor is open:** Tools > Debug is set
+  above Level 0. At the higher levels the board package prints a line for everything the
+  radio does, and each of those prints waits until the laptop has taken it. The radio's
+  task does the printing and it outranks both `loop()` and the stall check, so when the
+  laptop falls behind the whole board stops until the watchdog restarts it. Set
+  **Tools > Debug** to **Level 0 (Release)** and upload again. The sketch's own lines
+  never wait like that, and they also show under the table on the web page, with no cable.
 - **"Adafruit CLUE" is not in the board list:** step 3 of the setup did not finish.
 - **A `.h` file is not found:** step 4 did not finish, or the sketch was opened from a copy
   of the `.ino` file on its own instead of from its folder.

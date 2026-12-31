@@ -1,0 +1,317 @@
+<!doctype html>
+<!--
+  Drives a CLUE car over Web Bluetooth. Hold a drive button or an arrow key to drive by
+  hand. A Go button starts that sequence in the sketch's yourCode(), and Stop ends it.
+  For every sensor reading, open orientation.html instead. Open in Chrome or Edge (Web
+  Bluetooth is not in Safari or Firefox).
+-->
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CLUE Drive</title>
+  <style>
+    body { margin: 0; background: #111; color: #eee; font-family: sans-serif; }
+    main { max-width: 26em; margin: 0 auto; padding: 1em; }
+    button { font: inherit; padding: 0.6em 1em; border: 1px solid #666; border-radius: 8px; background: #333; color: #eee; }
+    button:disabled { opacity: 0.4; }
+    fieldset { border: 0; margin: 1em 0 0; padding: 0; display: grid; gap: 0.6em; }
+    #stop { width: 100%; margin-top: 1em; padding: 0.8em; font-size: 2em; font-weight: bold; background: #c22; border-color: #f66; }
+    #gos { grid-template-columns: repeat(3, 1fr); }
+    #gos button { padding: 1em 0; background: #263; }
+    #gos button.on { background: #3b5; color: #000; font-weight: bold; }
+    /* The drive buttons as a cross: forward on top, left and right either side, back below. */
+    #drive { grid-template: "a fwd b" "left c right" "d back e" / 1fr 1fr 1fr; }
+    #drive button { padding: 1.4em 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+    #log { min-height: 6em; white-space: pre-wrap; font-size: 0.85em; color: #bbb; }
+    p { color: #999; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <main>
+    <button id="connect">Connect to CLUE</button>
+    <button id="disconnect" disabled>Disconnect</button>
+    <span id="status">Not connected</span>
+
+    <button id="stop" disabled>STOP</button>
+    <fieldset id="gos" disabled>
+      <button data-go="1">Go 1</button>
+      <button data-go="2">Go 2</button>
+      <button data-go="3">Go 3</button>
+    </fieldset>
+    <fieldset id="drive" disabled>
+      <button data-motors="1,1" style="grid-area: fwd">Fwd</button>
+      <button data-motors="-1,1" style="grid-area: left">Left</button>
+      <button data-motors="1,-1" style="grid-area: right">Right</button>
+      <button data-motors="-1,-1" style="grid-area: back">Back</button>
+    </fieldset>
+
+    <pre id="log"></pre>
+    <p>Hold a drive button or an arrow key to drive by hand. A Go button starts that sequence in the sketch's
+      <code>yourCode()</code>, which then has the motors. Stop, the space bar, or either button on the board ends it.
+      The lines above are what the board says with <code>note()</code>.</p>
+  </main>
+
+  <script type="module">
+    // The same UUIDs as the top of day1.ino.
+    const SERVICE_UUID = 'c10e0001-5a7e-4a6b-9f3e-0b6f2d9a1c01';
+    const DRIVE_UUID = 'c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: motors M1 and M2, a byte each: 1 forward, 0 stop, -1 back
+    const GO_UUID = 'c10e001c-5a7e-4a6b-9f3e-0b6f2d9a1c01';     // writable: the Go button pressed, a byte, or 0 for Stop
+    const GOING_UUID = 'c10e001d-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // a byte: which Go button's sequence is on, 0 for none
+    const LOG_UUID = 'c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01';    // text: every note() and warn() on the board
+
+    const status = document.getElementById('status');
+    const disconnectButton = document.getElementById('disconnect');
+    const stopButton = document.getElementById('stop');
+    const goBox = document.getElementById('gos');
+    const driveBox = document.getElementById('drive');
+
+    // What happens on the Bluetooth side is logged to the browser console (F12), with the
+    // time since the page loaded.
+    function log(...args) {
+      console.log(`[${(performance.now() / 1000).toFixed(3)}s]`, ...args);
+    }
+
+    // ---- Connecting ----
+    let device = null;
+    addEventListener('beforeunload', () => device?.gatt.disconnect());  // so the board can advertise again right away
+
+    async function connect() {
+      device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE_UUID] }] });
+      log('chose', device.name);
+      device.addEventListener('gattserverdisconnected', reconnect);
+      disconnectButton.disabled = false;
+      await subscribe();
+    }
+
+    // The Disconnect button: hang up and stay hung up, so the board is free for another
+    // phone. Forgetting the device first is what tells reconnect() this was on purpose.
+    function disconnect() {
+      const leaving = device;
+      device = null;
+      leaving.gatt.disconnect();
+      disconnectButton.disabled = true;
+      showConnected(false);
+      status.textContent = 'Disconnected';
+    }
+
+    // A car that drives out of range, or a board that reset, drops the link. Keep trying to
+    // get it back, a second apart, 600 times: Stop is no use without it. A try can hang
+    // without ever failing, so each one gives up after RECONNECT_TIMEOUT_MS.
+    const RECONNECT_TIMEOUT_MS = 10000;
+    let reconnecting = false;
+    async function reconnect() {
+      if (reconnecting || !device) {
+        return;  // a try that connected and then dropped fires this again; or the button hung up
+      }
+      reconnecting = true;
+      const lost = device;
+      log('disconnected');
+      showConnected(false);
+      for (let tries = 1; tries <= 600 && device === lost; tries++) {
+        status.textContent = `Disconnected, reconnecting (try ${tries})`;
+        await sleep(1000);
+        if (device !== lost) {
+          break;  // the Disconnect button, or another board was chosen, while we waited
+        }
+        try {
+          await withTimeout(subscribe(), RECONNECT_TIMEOUT_MS);
+          reconnecting = false;
+          return;
+        } catch (err) {
+          log('reconnect failed:', err.message);
+          lost.gatt.disconnect();  // cancels a connect still waiting, so the next try starts clean
+        }
+      }
+      reconnecting = false;
+      status.textContent = 'Disconnected';
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    // The promise's result, or an error if it takes longer than ms.
+    function withTimeout(promise, ms) {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error(`no answer in ${ms / 1000} s`)), ms));
+      return Promise.race([promise, timeout]);
+    }
+
+    // Everything after the device is chosen: connect, find the service, listen for which
+    // sequence is on and for the log, and wire up the buttons. The listeners from the
+    // connection before are dropped first, or each packet would be handled twice.
+    let listeners = null;
+    async function subscribe() {
+      listeners?.abort();
+      listeners = new AbortController();
+      const untilNextConnect = { signal: listeners.signal };
+      const server = await device.gatt.connect();
+      const service = await server.getPrimaryService(SERVICE_UUID);
+
+      const going = await service.getCharacteristic(GOING_UUID).catch(() => {
+        throw new Error('This board has an older sketch with no Go buttons: upload day1 again');
+      });
+      going.addEventListener('characteristicvaluechanged', event => showGoing(event.target.value.getUint8(0)), untilNextConnect);
+      await going.startNotifications();
+      showGoing((await going.readValue()).getUint8(0));  // it only notifies on change, so fetch where it stands
+
+      const logChr = await service.getCharacteristic(LOG_UUID);
+      logChr.addEventListener('characteristicvaluechanged', event => showLog(event.target.value), untilNextConnect);
+      await logChr.startNotifications();
+
+      go = await service.getCharacteristic(GO_UUID);
+      drive = await service.getCharacteristic(DRIVE_UUID);
+      stopDriving();
+      showConnected(true);
+      status.textContent = device.name;
+    }
+
+    function showConnected(connected) {
+      stopButton.disabled = goBox.disabled = !connected;
+      driveBox.disabled = !connected || goingNow !== 0;
+    }
+
+    function showLog(data) {
+      const text = new TextDecoder().decode(data).split('\0')[0];
+      if (text) {
+        document.getElementById('log').append(`${new Date().toLocaleTimeString()}  ${text}\n`);
+      }
+    }
+
+    // ---- Go and Stop ----
+    let go = null;     // the board's go characteristic, once connected
+    let goingNow = 0;  // which sequence the board says is on
+
+    // The board says which sequence is on whenever that changes, whoever changed it: this
+    // page, a button on the board, or yourCode() finishing. Driving by hand waits meanwhile.
+    function showGoing(n) {
+      goingNow = n;
+      for (const button of goBox.querySelectorAll('button')) {
+        button.classList.toggle('on', Number(button.dataset.go) === n);
+      }
+      if (n !== 0 && driving.size) {
+        stopDriving();
+      }
+      driveBox.disabled = goBox.disabled || n !== 0;
+    }
+
+    // Tells the board which Go button was pressed, or 0 for Stop. Tried until the board
+    // answers that it took it: a write fails when another is still under way, and Stop
+    // matters too much to drop.
+    async function sendGo(n) {
+      for (let tries = 1; tries <= 20; tries++) {
+        try {
+          await go.writeValueWithResponse(new Uint8Array([n]));
+          return;
+        } catch (err) {
+          log('go write failed, trying again:', err.message);
+          await sleep(50);
+        }
+      }
+    }
+
+    function stop() {
+      if (driving.size) {
+        stopDriving();
+      }
+      return sendGo(0);
+    }
+
+    stopButton.onclick = stop;
+    for (const button of goBox.querySelectorAll('button')) {
+      button.onclick = () => {
+        button.blur();  // or the space bar, meant as Stop, would press this button again
+        sendGo(Number(button.dataset.go));
+      };
+    }
+
+    // ---- Driving by hand ----
+    // Each drive button or arrow key being held, and what it asks of motors M1 (the left
+    // wheel) and M2 (the right): 1 forward, -1 back. Two held at once add up, so forward and
+    // left together stop the left wheel and the car curves.
+    const ARROW_KEYS = { ArrowUp: [1, 1], ArrowLeft: [-1, 1], ArrowRight: [1, -1], ArrowDown: [-1, -1] };
+    const driving = new Map();
+    let drive = null;  // the board's drive characteristic, once connected
+
+    function hold(what, motors) {
+      driving.set(what, motors);
+      sendDrive();
+    }
+
+    function release(what) {
+      if (driving.delete(what)) {
+        sendDrive();
+      }
+    }
+
+    function stopDriving() {
+      driving.clear();
+      sendDrive();
+    }
+
+    // Tells the board what the motors should do, and keeps saying it while they are running:
+    // the board stops them when it has heard nothing for half a second, so a page that
+    // crashes or goes out of range cannot leave the car driving. A write that fails is
+    // dropped, because the next one or that timeout covers for it.
+    const DRIVE_REPEAT_MS = 200;
+    let driveTimer = null;
+    function sendDrive() {
+      const wanted = [0, 1].map(motor => {
+        const sum = [...driving.values()].reduce((total, motors) => total + motors[motor], 0);
+        return Math.max(-1, Math.min(1, sum));
+      });
+      const send = () => drive.writeValueWithoutResponse(new Int8Array(wanted)).catch(() => {});
+      clearInterval(driveTimer);
+      driveTimer = (wanted[0] || wanted[1]) ? setInterval(send, DRIVE_REPEAT_MS) : null;
+      send();
+    }
+
+    for (const button of driveBox.querySelectorAll('button')) {
+      button.onpointerdown = () => hold(button, button.dataset.motors.split(',').map(Number));
+      button.onpointerup = button.onpointerleave = button.onpointercancel = () => release(button);
+      button.oncontextmenu = event => event.preventDefault();  // a long press on a phone is a hold, not a menu
+    }
+
+    // The arrow keys drive too, and the space bar or Escape is Stop. No key-up arrives for a
+    // key let go while another window has the keyboard, so losing the keyboard stops the car.
+    window.addEventListener('keydown', event => {
+      if (event.key === ' ' || event.key === 'Escape') {
+        event.preventDefault();  // or the space bar would scroll the page
+        if (!stopButton.disabled && !event.repeat) {
+          stop();
+        }
+        return;
+      }
+      const motors = ARROW_KEYS[event.key];
+      if (!motors || driveBox.disabled) {
+        return;
+      }
+      event.preventDefault();  // or the arrows would scroll the page
+      if (!event.repeat) {
+        hold(event.key, motors);
+      }
+    });
+    window.addEventListener('keyup', event => {
+      if (event.key === ' ') {
+        event.preventDefault();  // or it would press whichever button was clicked last
+      }
+      release(event.key);
+    });
+    window.addEventListener('blur', () => {
+      if (driving.size) {
+        stopDriving();
+      }
+    });
+
+    if (navigator.bluetooth) {
+      document.getElementById('connect').onclick = () => connect().catch(err => {
+        console.error(err);
+        status.textContent = err.message;
+      });
+      disconnectButton.onclick = disconnect;
+    } else {
+      status.textContent = 'Web Bluetooth needs Chrome or Edge';
+    }
+  </script>
+</body>
+</html>

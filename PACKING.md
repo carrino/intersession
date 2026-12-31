@@ -37,7 +37,8 @@ stays home. Check with the maker space ahead of time about what they have (botto
 - Soldering iron with stand and tip cleaner, lead-free solder. Flux pen is in the order.
 - Flush cutters, wire strippers, small pliers, tweezers, small screwdrivers.
 - Multimeter.
-- Moku with its power supply and probes, for the scope and signal generator demos.
+- Moku with its power supply, one scope probe and its digital cable, for the scope, I2C and
+  signal generator demos.
 - Safety glasses for whoever is at the iron.
 
 ## Computer and demo

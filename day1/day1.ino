@@ -3,10 +3,10 @@
 //
 // Needs the Adafruit nRF52 board package and the libraries listed in README.md.
 //
-// This file is the whole picture: the pins, the list of readings, setup() and loop(), and
-// the sensors that take one library call to read. Anything that takes more than that has
-// its own tab next to this one, with a header saying what it adds and why. Open the ones
-// your project uses:
+// This file is the whole picture: the pins, the list of readings, setup() and loop(),
+// yourCode() for what you add, and the sensors that take one library call to read.
+// Anything that takes more than that has its own tab next to this one, with a header
+// saying what it adds and why. Open the ones your project uses:
 //
 //   Orientation.ino   which way the board is facing, from the gyro, accelerometer and compass
 //   Calibration.ino   this board's sensor offsets, kept in its flash
@@ -16,6 +16,8 @@
 //   Touch.ino         the P0, P1 and P2 ring pads as touch pads
 //   Plugins.ino       notices STEMMA QT boards being plugged in
 //   Motors.ino        runs two motors from the motor bonnet, from the buttons or the page
+//   Distance.ino      the 8 by 8 distance sensor: 64 distances, a small depth camera
+//   Go.ino            the page's Go buttons and Stop: when yourCode() runs and has the motors
 //   Bluetooth.ino     how the readings get to the page
 //   Name.ino          a name for each board
 //   Storage.ino       small files in the chip's flash, saved so a power cut cannot spoil them
@@ -35,6 +37,7 @@
 #include <Adafruit_LIS3MDL.h>
 #include <Adafruit_APDS9960.h>
 #include <Adafruit_BMP280.h>
+#include <Adafruit_VL53L5CX.h>
 #include <PDM.h>
 #include <Wire.h>
 #include <bluefruit.h>
@@ -65,19 +68,21 @@ Sensor sensors[] = {
 const int SHT30_ADDRESS = 0x44;
 
 // How often each group of readings is sent, in packets per second.
-const int QUATERNION_HZ = 30;  // the orientation, plus checking the buttons, taps and falls
+const int QUATERNION_HZ = 30;  // the orientation, plus checking the buttons, taps, falls and distance
 const int DEBUG_HZ = 10;       // accel, gyro, mag, color, proximity, mic, touch, pressure
 const int SLOW_HZ = 2;         // temperature, humidity, mag fit, stats
 const int SCREEN_LINES_HZ = 20;  // one line of the screen per tick: 11 lines refresh every 0.55 s
 
 const int SPECTRUM_BANDS = 13;  // the bands Sound.ino splits the mic's sound into
+const uint32_t I2C_HZ = 250000;  // the sensors' shared bus; setup() says why no faster
 
 // The page says what it wants of the motors again and again while one of its drive buttons
 // is held. Silence for this long means the page has gone, so the motors stop.
 const uint32_t DRIVE_TIMEOUT_MS = 500;
 
 // Our BLE service, one characteristic per reading. Values are little-endian floats,
-// except buttons, pixel and drive which are bytes. orientation.html lists the same UUIDs.
+// except buttons, pixel, drive, go and going which are bytes, and distance which is
+// two-byte whole numbers. orientation.html lists the same UUIDs.
 BLEService sensorService("c10e0001-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic quaternionChar("c10e0002-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic vectorsChar("c10e0003-5a7e-4a6b-9f3e-0b6f2d9a1c01");
@@ -100,6 +105,9 @@ BLECharacteristic eventsChar("c10e0015-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic spectrumChar("c10e0016-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // bytes: one per band
 BLECharacteristic beatChar("c10e0017-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic driveChar("c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // writable: motors M1, M2; 1, 0 or -1
+BLECharacteristic distanceChar("c10e0019-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // 64 two-byte distances
+BLECharacteristic goChar("c10e001c-5a7e-4a6b-9f3e-0b6f2d9a1c01");     // writable: the Go button pressed, a byte, or 0 for Stop
+BLECharacteristic goingChar("c10e001d-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // a byte: which Go button's sequence is on, 0 for none
 
 // The motion readings, sent together in one packet. The NED pair are the raw readings
 // rotated into the world frame by the orientation and averaged there, where gravity and
@@ -111,6 +119,15 @@ struct Vectors {
   float mag[3];       // microtesla, hard-iron offset removed
   float accelNed[3];  // m/s^2
   float magNed[3];    // microtesla
+};
+
+// One frame from the 8 by 8 distance sensor. The time is when loop() noticed the frame, not
+// when the sensor made it: up to about a thirtieth of a second later, by an amount that
+// changes, since loop() looks 30 times a second. So the gap between two frames' times
+// wobbles, and a speed worked out from one pair of frames wobbles with it.
+struct DistanceFrame {
+  uint16_t mm[64];  // the sensor's view a row at a time from the top; 0 is nothing seen
+  uint32_t ms;      // when it came, on millis()'s clock; 0 is no frame yet
 };
 
 // The latest reading from every sensor. The screen and BLE both read from here.
@@ -134,9 +151,27 @@ struct Readings {
   float beat[2];        // the music's tempo in beats per minute, 0 when there is no steady beat, and
                         // beats counted since power-on; sent on each beat
   uint8_t buttons;      // bit 0 = A, bit 1 = B
+  uint8_t going;        // which Go button's sequence is on, 0 for none, as the page was last told
   uint8_t spectrum[SPECTRUM_BANDS];  // loudness of each band, 100 Hz to 8 kHz, 0 to 255
+  DistanceFrame distance;        // the 8 by 8 sensor's newest frame
+  DistanceFrame distanceBefore;  // and the one before it, to see what changed and how fast
 };
 Readings readings;
+
+// Which of the slower readings are new since yourCode() last ran. loop() sets one when its
+// reading is taken and clears them all after each call. The motion chip's readings are new
+// on every call, so they have no flag.
+struct Fresh {
+  bool mag;       // readings.vectors.mag: ten a second
+  bool distance;  // readings.distance: whenever the 8 by 8 sensor finishes a frame
+  bool go;        // a Go button was pressed: this is the first call of its sequence
+};
+Fresh fresh;
+
+// Which of the page's Go buttons is on, 1 to 3, and 0 when none is. While one is on,
+// yourCode() is called and the motors are its to run. Stop on the page, either button on
+// the board, or yourCode() setting this to 0 ends that. Go.ino has how.
+volatile uint8_t go = 0;
 char logLine[64];  // the log line on its way to the page; Log.ino has the ones waiting
 
 // Our BLE "database". Each value lives in its characteristic, where anyone can read it.
@@ -159,6 +194,7 @@ Published published[] = {
   {proximityChar, &readings.proximity, sizeof(readings.proximity)},
   {micChar, &readings.mic, sizeof(readings.mic)},
   {buttonsChar, &readings.buttons, sizeof(readings.buttons)},
+  {goingChar, &readings.going, sizeof(readings.going)},
   {magFitChar, readings.magFit, sizeof(readings.magFit)},
   {statsChar, readings.stats, sizeof(readings.stats)},
   {pluginsChar, &readings.plugins, sizeof(readings.plugins)},
@@ -166,13 +202,17 @@ Published published[] = {
   {eventsChar, readings.events, sizeof(readings.events)},
   {spectrumChar, readings.spectrum, sizeof(readings.spectrum)},
   {beatChar, readings.beat, sizeof(readings.beat)},
+  {distanceChar, readings.distance.mm, sizeof(readings.distance.mm)},
   {logChar, logLine, sizeof(logLine)},
 };
 
 // What loop() is doing, so a stall can be reported. The names match the enum order.
-enum Stage { STAGE_NONE, STAGE_BLE, STAGE_IMU, STAGE_MAG, STAGE_LIGHT_MIC, STAGE_ENVIRONMENT, STAGE_SCREEN, STAGE_COUNT };
+enum Stage {
+  STAGE_NONE, STAGE_BLE, STAGE_IMU, STAGE_MAG, STAGE_LIGHT_MIC, STAGE_ENVIRONMENT, STAGE_SCREEN, STAGE_DISTANCE, STAGE_YOUR_CODE,
+  STAGE_COUNT
+};
 const char *STAGE_NAMES[STAGE_COUNT] = {"nothing", "BLE", "the IMU", "the magnetometer", "the light sensor or mic",
-                                        "the environment sensors", "the screen"};
+                                        "the environment sensors", "the screen", "the distance sensor", "your code"};
 volatile Stage stage = STAGE_NONE;
 
 char bleName[24];     // CLUE-<name>, shown on the top line
@@ -211,7 +251,7 @@ void setup() {
   // a finger resting there adds enough capacitance to corrupt bits at that speed, which
   // leaves a sensor holding the bus and the board rebooting. (The nRF52840's own 400 kHz
   // timing is also out of spec, erratum 219.)
-  Wire.setClock(250000);
+  Wire.setClock(I2C_HZ);
   setupBle();
   readingsTop = display.getCursorY() + 8;
   startWatchdog();
@@ -230,8 +270,20 @@ void loop() {
   sendLog();
   flushPublished();
 
+  bool going = checkGo();  // one of the page's Go buttons is on
+
   stage = STAGE_IMU;
-  readImu();
+  float seconds = readImu();  // since the sample before, or 0 when there is no new sample yet
+  if (seconds > 0) {
+    static Quaternion before = currentOrientation();
+    Quaternion now = currentOrientation();
+    if (going) {
+      stage = STAGE_YOUR_CODE;
+      yourCode(before, now, seconds);
+      fresh = Fresh();  // seen: nothing is new again until it is next read
+    }
+    before = now;
+  }
   stage = STAGE_LIGHT_MIC;
   updateSpectrum();
   if (every(1000 / QUATERNION_HZ, lastQuaternionMs)) {
@@ -248,10 +300,15 @@ void loop() {
       backColorChanged = false;
       showBackColor();
     }
+    stage = STAGE_DISTANCE;
+    if (readDistance()) {  // asked this often so a frame's time is close to when it was made
+      fresh.distance = true;
+    }
   }
   if (every(1000 / DEBUG_HZ, lastDebugMs)) {
     stage = STAGE_MAG;
     readMag();
+    fresh.mag = true;
     stage = STAGE_LIGHT_MIC;
     readLightAndMic();
     readTouch();
@@ -276,6 +333,8 @@ void loop() {
     checkSensorsAnswer();
     checkPlugins();
     checkMotors();
+    stage = STAGE_DISTANCE;
+    checkDistance();
     noteLinkSettings();
     stage = STAGE_SCREEN;
     showBleStatus();
@@ -284,6 +343,65 @@ void loop() {
     stage = STAGE_SCREEN;
     showNextLine();
   }
+}
+
+// ---- Your code ----
+
+// The place for your own code. While one of the page's Go buttons is on, loop() calls this
+// after every motion sample, about 416 times a second, once the orientation has been
+// updated:
+//   before, now  the orientation at the sample before and at this one; Orientation.ino
+//                says what an orientation is, and Quaternion.h what you can do with one
+//   seconds      the time between the two, about 0.0024
+// `go` says which Go button, 1 to 3, and until Stop the motors are yours: runMotor(1, 1)
+// is M1 forward, -1 is backward and 0 is stopped. Set go = 0 when your sequence is done.
+// The newest of everything else is in `readings`: readings.vectors.gyro, for one, is how
+// fast the board is turning about its x, y and z, in radians per second. The motion
+// readings are new on every call. The slower ones are not, and `fresh` says which of them
+// have changed since the last call.
+// Be quick, with no delay(): the rest of loop() waits while this runs, and the board
+// restarts itself if loop() stops for a second.
+void yourCode(Quaternion before, Quaternion now, float seconds) {
+  // Examples of getting at what is here. None of them run: copy out the lines you want,
+  // without the // marks.
+  //
+  // Keep a number from one call to the next with `static`. This one is a stopwatch that
+  // starts again each time a Go button is pressed:
+  //   static float time = 0;
+  //   if (fresh.go) {
+  //     time = 0;
+  //   }
+  //   time += seconds;
+  //
+  // Go 1 drives forward for two seconds. Setting go to 0 ends it, which stops both motors:
+  //   if (go == 1) {
+  //     runMotor(1, 1);
+  //     runMotor(2, 1);
+  //     if (time > 2) {
+  //       go = 0;
+  //     }
+  //   }
+  //
+  // How fast the board is turning about its z axis, in degrees a second:
+  //   float turning = readings.vectors.gyro[2] * 180 / PI;
+  //
+  // How the board turned between the last call and this one, as a rotation:
+  //   Quaternion turn = before.conj() * now;
+  //
+  // The 8 by 8 sensor, each time it has a new frame: a zone near the middle, how much
+  // nearer that is than a frame ago, and the seconds between the two frames. A zone that
+  // is 0 saw nothing, and a frame whose ms is 0 has not happened yet.
+  //   if (fresh.distance) {
+  //     int ahead = readings.distance.mm[3 * 8 + 3];  // row 3, column 3
+  //     int nearer = readings.distanceBefore.mm[3 * 8 + 3] - ahead;
+  //     float gap = (readings.distance.ms - readings.distanceBefore.ms) / 1000.0;
+  //   }
+  //
+  // See your numbers in the page's log. A few lines a second is plenty, so not on every
+  // call: this goes inside the if above.
+  //     char line[64];
+  //     snprintf(line, sizeof(line), "ahead %d mm, %d nearer in %.2f s", ahead, nearer, gap);
+  //     note(line);
 }
 
 // ---- The sensors that take one call to read ----
@@ -354,12 +472,19 @@ void readLightAndMic() {
 // Same as the factory demo: A beeps, B lights the white LEDs on the front. The color
 // sensor reads reflected light, so hold B to light whatever is in front of it. With the
 // motor bonnet plugged in they run its motors instead: A is M1 and B is M2. A motor whose
-// button is up does what the page's drive buttons ask.
+// button is up does what the page's drive buttons ask. While a Go button's sequence is on
+// the motors are yourCode()'s, and all a button does is stop it.
 void handleButtons() {
   uint8_t buttons = (digitalRead(BUTTON_A_PIN) == LOW ? 1 : 0) | (digitalRead(BUTTON_B_PIN) == LOW ? 2 : 0);
   if (buttons != readings.buttons) {
     readings.buttons = buttons;
     publish(buttonsChar);
+  }
+  if (buttonStops(buttons)) {
+    buttons = 0;  // that press has done its job
+  }
+  if (go != 0) {
+    return;  // the motors are yourCode()'s
   }
   if (motorsReady()) {
     runMotor(1, (buttons & 1) ? 1 : pageWants(1));
@@ -367,9 +492,7 @@ void handleButtons() {
     buttons = 0;  // the motors have the buttons, so no beep and no light
   }
   if (buttons & 1) {
-    tone(SPEAKER_PIN, 4000, 100);
-  } else {
-    tone(SPEAKER_PIN, 0);
+    tone(SPEAKER_PIN, 4000, 100);  // a tenth of a second: it stops by itself once the button is let go
   }
   digitalWrite(WHITE_LED_PIN, (buttons & 2) ? HIGH : LOW);
 }
@@ -380,6 +503,12 @@ void handleButtons() {
 void onPixelWrite(uint16_t connHandle, BLECharacteristic *chr, uint8_t *rgb, uint16_t len) {
   backColor = pixel.Color(rgb[0], rgb[1], rgb[2]);
   backColorChanged = true;
+}
+
+// Runs when the page's Go or Stop button writes a byte: which Go button, or 0 for Stop.
+// Go.ino's checkGo() acts on it.
+void onGoWrite(uint16_t connHandle, BLECharacteristic *chr, uint8_t *wanted, uint16_t len) {
+  go = wanted[0];
 }
 
 // Runs when the page's drive buttons write two bytes, one each for motors M1 and M2. Like

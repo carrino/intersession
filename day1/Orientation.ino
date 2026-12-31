@@ -2,8 +2,9 @@
 //
 // What it adds: setupImu() starts the motion chip and the magnetometer, readImu() takes
 // each gyro and accelerometer sample (416 a second) and updates the orientation, and
-// readMag() takes the magnetometer (10 a second) and steers north. The results go in
-// readings.quaternion and readings.vectors.
+// readMag() takes the magnetometer (10 a second) and, when MAG_STEERS_NORTH is on, steers
+// north. The results go in readings.quaternion and readings.vectors, and
+// currentOrientation() gives the orientation as a Quaternion.
 //
 // Why: each sensor alone is not enough. The gyro says how the board is turning, which adds
 // up to an orientation that slowly drifts. The accelerometer knows which way is down, but
@@ -17,6 +18,12 @@
 // slow to fix gyro drift; large is quick but jittery.
 const float ACCEL_CORRECTION = 0.005;  // 416 times a second
 const float MAG_CORRECTION = 0.05;     // 10 times a second
+
+// Off, because a motor is a magnet with more magnets spinning inside: on a car the
+// magnetometer swings as the wheels turn and would drag the heading about with it. With
+// this off the heading is the gyro's alone: it starts wherever the board pointed when it
+// was switched on, not at north, and drifts slowly. Turn it on for a board with no motors.
+const bool MAG_STEERS_NORTH = false;
 
 // CLUE boards ship with one of two nearly identical motion chips.
 Adafruit_LSM6DS33 lsm6ds33;
@@ -71,13 +78,14 @@ void onImuDataReady() {
   sampleReady = true;
 }
 
-// Takes a sample if the chip has one. Data-ready stays high until we read, so also go when
+// Takes a sample if the chip has one, and returns the seconds since the sample before it,
+// or 0 when there was none to take. Data-ready stays high until we read, so also go when
 // it is already high: a sample that landed before the interrupt was attached never produces
 // a rising edge.
-void readImu() {
+float readImu() {
   static uint32_t lastSampleCycles = DWT->CYCCNT;
   if (!sampleReady && !digitalRead(IMU_INTERRUPT_PIN)) {
-    return;
+    return 0;
   }
   sampleReady = false;
   imuSamples++;
@@ -103,6 +111,12 @@ void readImu() {
   float accelNed[3];
   toWorldFrame(accelNed, accel);
   lowPass(readings.vectors.accelNed, accelNed, 0.05);  // about the last 50 ms at 416 Hz
+  return dt;
+}
+
+// The orientation as a Quaternion, for code outside this tab.
+Quaternion currentOrientation() {
+  return orientation;
 }
 
 // Multiplying the orientation on the right applies a rotation in the device's frame;
@@ -142,7 +156,7 @@ void correctNorth(const float mag[3]) {
 
 // Raw until the board is calibrated. After that the stored offset comes off, the sphere
 // fit watches for anything the stored offset missed (its own offset should stay near
-// zero), and the reading steers north.
+// zero), and the reading steers north if MAG_STEERS_NORTH is on.
 void readMag() {
   sensors_event_t magEvent;
   lis3mdl.getEvent(&magEvent);
@@ -156,7 +170,7 @@ void readMag() {
     corrected[i] = mag[i] - magCalibration.offset[i];
   }
   float strength = sqrt(corrected[0] * corrected[0] + corrected[1] * corrected[1] + corrected[2] * corrected[2]);
-  if (calibrated() && strength > 20 && strength < 70) {  // Earth's field, not a desk or a magnet
+  if (MAG_STEERS_NORTH && calibrated() && strength > 20 && strength < 70) {  // Earth's field, not a desk or a magnet
     correctNorth(corrected);
   }
   float magNed[3];

@@ -22,6 +22,8 @@
     .face span { display: block; min-height: 1.2em; font-size: 0.9em; }
     #drive { display: inline; border: 0; margin: 0; padding: 0; }
     #spectrum { display: block; margin-top: 0.5em; background: #000; border-radius: 6px; }
+    #distance { display: block; margin-top: 0.5em; background: #000; border-radius: 6px; }
+    #distance[hidden] { display: none; }
     #data.paused { outline: 1px dashed #888; }
   </style>
 </head>
@@ -31,7 +33,7 @@
     <button id="disconnect" disabled>Disconnect</button>
     <span id="status">Not connected</span>
     <label>Back LED <input type="color" id="pixel" value="#000000" disabled></label>
-    <fieldset id="drive" disabled>Drive
+    <fieldset id="drive" disabled>Drive (or arrow keys)
       <button data-motors="1,1">Fwd</button>
       <button data-motors="-1,1">Left</button>
       <button data-motors="1,-1">Right</button>
@@ -49,6 +51,7 @@
     </div>
     <table id="data"></table>
     <canvas id="spectrum" width="208" height="144"></canvas>
+    <canvas id="distance" width="320" height="320" hidden></canvas>
     <pre id="log"></pre>
     <p>The arrows are the accelerometer and magnetometer rotated into the room's frame by the orientation,
       so they should hold still while the board moves: <span class="accel">down</span> straight at the floor,
@@ -69,7 +72,7 @@
 
     // The CLUE's BLE service and characteristics. Must match day1.ino. Each characteristic
     // holds little-endian floats, split into the fields listed (name, how many, unit), except
-    // the ones marked bytes, which hold one byte per value.
+    // the ones marked bytes, which hold one byte per value, and words, which hold two.
     const SERVICE_UUID = 'c10e0001-5a7e-4a6b-9f3e-0b6f2d9a1c01';
     const PIXEL_UUID = 'c10e000d-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: red, green, blue bytes
     const DRIVE_UUID = 'c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: motors M1 and M2, a byte each: 1 forward, 0 stop, -1 back
@@ -89,6 +92,7 @@
       { uuid: 'c10e000b-5a7e-4a6b-9f3e-0b6f2d9a1c01', bytes: true, fields: [['buttons', 1, 'A=1 B=2']] },
       { uuid: 'c10e0016-5a7e-4a6b-9f3e-0b6f2d9a1c01', bytes: true, fields: [['spectrum', 13, '13 bands, 100 Hz to 8 kHz, drawn below']] },
       { uuid: 'c10e0017-5a7e-4a6b-9f3e-0b6f2d9a1c01', readOnConnect: true, fields: [['beat', 2, "the music's tempo, beats counted"]] },
+      { uuid: 'c10e0019-5a7e-4a6b-9f3e-0b6f2d9a1c01', words: true, fields: [['distance', 64, 'mm, the 8 × 8 sensor, drawn below']] },
       { uuid: 'c10e000c-5a7e-4a6b-9f3e-0b6f2d9a1c01', fields: [['mag fit', 5, 'offset x y z, radius µT, faces seen']] },
       { uuid: 'c10e000f-5a7e-4a6b-9f3e-0b6f2d9a1c01', fields: [['stats', 4, 'IMU samples/s, tilt error °, missed updates, stall reboots']] },
       { uuid: 'c10e0012-5a7e-4a6b-9f3e-0b6f2d9a1c01', fields: [['plug-ins', 1, 'STEMMA QT sensors answering']] },
@@ -97,7 +101,7 @@
         fields: [['tap', 1, 'since power-on'], ['double tap', 1, 'since power-on'], ['fall', 1, 'since power-on'], ['steps', 1, 'since power-on']] },
     ];
     // The plug-in sensors the board knows, in the order of its bits. Must match day1.ino.
-    const PLUGINS = ['VL53L4CX', 'Motors/NeoDriver', 'MPR121/DRV2605', 'ANO encoder', 'PA1010D', 'SCD-43', 'LTR390', 'MLX90632', 'IS31FL3741', 'AMG8833'];
+    const PLUGINS = ['VL53L5CX/L4', 'Motors/NeoDriver', 'MPR121/DRV2605', 'ANO encoder', 'PA1010D', 'SCD-43', 'LTR390', 'MLX90632', 'IS31FL3741', 'AMG8833'];
 
     // ---- 3D scene ----
     const scene = new THREE.Scene();
@@ -178,6 +182,7 @@
       renderer.render(scene, camera);
       showTable();
       drawSpectrum();
+      drawDistance();
     });
     setInterval(() => {
       const summary = [];
@@ -301,11 +306,11 @@
       pixelInput.disabled = false;
 
       // Hold a drive button to run the motor bonnet's motors, and let go to stop.
-      const drive = await service.getCharacteristic(DRIVE_UUID);
+      drive = await service.getCharacteristic(DRIVE_UUID);
+      stopDriving();
       for (const button of driveBox.querySelectorAll('button')) {
-        const [m1, m2] = button.dataset.motors.split(',').map(Number);
-        button.onpointerdown = () => sendDrive(drive, m1, m2);
-        button.onpointerup = button.onpointerleave = button.onpointercancel = () => sendDrive(drive, 0, 0);
+        button.onpointerdown = () => hold(button, button.dataset.motors.split(',').map(Number));
+        button.onpointerup = button.onpointerleave = button.onpointercancel = () => release(button);
       }
       driveBox.disabled = false;
 
@@ -332,7 +337,8 @@
     // shorter than expected (the BLE MTU was not raised) still yields the fields that fit.
     const seen = {};  // characteristic uuid -> true once its first packet was logged
     function onValue(spec, data) {
-      const size = spec.bytes ? 1 : 4;
+      const size = spec.bytes ? 1 : spec.words ? 2 : 4;
+      const read = spec.bytes ? data.getUint8 : spec.words ? data.getUint16 : data.getFloat32;
       const expected = spec.fields.reduce((sum, [, count]) => sum + size * count, 0);
       if (!seen[spec.uuid]) {
         seen[spec.uuid] = true;
@@ -347,8 +353,7 @@
           break;
         }
         const before = latest[name];
-        latest[name] = Array.from({ length: count },
-          (_, i) => spec.bytes ? data.getUint8(offset + i) : data.getFloat32(offset + 4 * i, true));
+        latest[name] = Array.from({ length: count }, (_, i) => read.call(data, offset + size * i, true));
         if (EVENTS.has(name) && before && latest[name][0] > before[0]) {
           lastSeen[name] = performance.now();
         }
@@ -418,6 +423,12 @@
           const label = values.length ? (values[loudest] ? `loudest ${bandName(loudest)}` : 'quiet') : '';
           cells.push(label.padStart(15));  // as wide as 'loudest 1.8 kHz', so the columns never shift
         }
+        if (name === 'distance') {
+          cells.length = 0;  // the 64 zones are drawn under the table; here just the nearest
+          const seen = values.filter(mm => mm > 0);
+          const label = seen.length ? `nearest ${Math.min(...seen)} mm` : values.length ? 'nothing in range' : '';
+          cells.push(label.padStart(16));  // as wide as 'nothing in range', so the columns never shift
+        }
         if (name === 'beat' && values.length) {
           cells[0] = (values[0] ? `${Math.round(values[0])} BPM` : 'no steady beat').padStart(14);
           cells[1] = String(values[1]);
@@ -470,6 +481,38 @@
     function feetAboveSeaLevel(hPa) {
       const meters = 44330 * (1 - Math.pow(hPa / 1013.25, 1 / 5.255));
       return meters * 3.28084;
+    }
+
+    // ---- Distance sensor ----
+    // The 8 by 8 sensor's view: a square per zone, a row at a time from the top, with the
+    // distance in millimeters. The nearest zone is the brightest, and the others dim with the
+    // square of how much farther they are, as the sensor's own light does coming back: twice
+    // as far is a quarter as bright. So the shades compare the zones with each other, and the
+    // numbers say how far. A dark square with no number saw nothing. Hidden until frames come.
+    const distanceCanvas = document.getElementById('distance');
+
+    function drawDistance() {
+      distanceCanvas.hidden = !(latest.distance && hz.distance > 0);
+      if (distanceCanvas.hidden) {
+        return;
+      }
+      const context = distanceCanvas.getContext('2d');
+      const cell = distanceCanvas.width / 8;
+      const nearest = Math.min(...latest.distance.filter(mm => mm));
+      context.font = '11px monospace';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.clearRect(0, 0, distanceCanvas.width, distanceCanvas.height);
+      latest.distance.forEach((mm, zone) => {
+        const x = (zone % 8) * cell, y = Math.floor(zone / 8) * cell;
+        const bright = (nearest / mm) ** 2;
+        context.fillStyle = mm ? `hsl(30, 90%, ${10 + 75 * bright}%)` : '#161616';
+        context.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        if (mm) {
+          context.fillStyle = bright > 0.55 ? '#000' : '#fff';  // whichever ink shows better on that shade
+          context.fillText(mm, x + cell / 2, y + cell / 2);
+        }
+      });
     }
 
     // ---- Sound spectrum ----
@@ -712,18 +755,65 @@
       }
     }
 
-    // Tells the board what motors M1 (the left wheel) and M2 (the right) should do, and keeps
-    // saying it while they are running: the board stops them when it has heard nothing for
-    // half a second, so a page that crashes or goes out of range cannot leave the car driving.
-    // A write that fails is dropped, because the next one or that timeout covers for it.
+    // ---- Driving ----
+    // Each drive button or arrow key being held, and what it asks of motors M1 (the left
+    // wheel) and M2 (the right): 1 forward, -1 back. Two held at once add up, so forward and
+    // left together stop the left wheel and the car curves.
+    const ARROW_KEYS = { ArrowUp: [1, 1], ArrowLeft: [-1, 1], ArrowRight: [1, -1], ArrowDown: [-1, -1] };
+    const driving = new Map();
+    let drive = null;  // the board's drive characteristic, once connected
+
+    function hold(what, motors) {
+      driving.set(what, motors);
+      sendDrive();
+    }
+
+    function release(what) {
+      if (driving.delete(what)) {
+        sendDrive();
+      }
+    }
+
+    function stopDriving() {
+      driving.clear();
+      sendDrive();
+    }
+
+    // Tells the board what the motors should do, and keeps saying it while they are running:
+    // the board stops them when it has heard nothing for half a second, so a page that
+    // crashes or goes out of range cannot leave the car driving. A write that fails is
+    // dropped, because the next one or that timeout covers for it.
     const DRIVE_REPEAT_MS = 200;
     let driveTimer = null;
-    function sendDrive(drive, m1, m2) {
-      const send = () => drive.writeValueWithoutResponse(new Int8Array([m1, m2])).catch(() => {});
+    function sendDrive() {
+      const wanted = [0, 1].map(motor => {
+        const sum = [...driving.values()].reduce((total, motors) => total + motors[motor], 0);
+        return Math.max(-1, Math.min(1, sum));
+      });
+      const send = () => drive.writeValueWithoutResponse(new Int8Array(wanted)).catch(() => {});
       clearInterval(driveTimer);
-      driveTimer = (m1 || m2) ? setInterval(send, DRIVE_REPEAT_MS) : null;
+      driveTimer = (wanted[0] || wanted[1]) ? setInterval(send, DRIVE_REPEAT_MS) : null;
       send();
     }
+
+    // The arrow keys drive too, except while typing in a box. No key-up arrives for a key
+    // let go while another window has the keyboard, so losing the keyboard stops the car.
+    window.addEventListener('keydown', event => {
+      const motors = ARROW_KEYS[event.key];
+      if (!motors || driveBox.disabled || event.target.matches('input, textarea')) {
+        return;
+      }
+      event.preventDefault();  // or the arrows would scroll the page
+      if (!event.repeat) {
+        hold(event.key, motors);
+      }
+    });
+    window.addEventListener('keyup', event => release(event.key));
+    window.addEventListener('blur', () => {
+      if (driving.size) {
+        stopDriving();
+      }
+    });
 
     if (navigator.bluetooth) {
       document.getElementById('connect').onclick = () => connect().catch(err => {
