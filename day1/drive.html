@@ -49,7 +49,7 @@
     <pre id="log"></pre>
     <p>Hold a drive button or an arrow key to drive by hand. A Go button starts that sequence in the sketch's
       <code>yourCode()</code>, which then has the motors. Stop, the space bar, or either button on the board ends it.
-      The lines above are what the board says: put <code>say("turned %d degrees", angle)</code> in
+      The lines above are what the board says: put <code>print("turned %d degrees", angle)</code> in
       <code>yourCode()</code> to add your own.</p>
   </main>
 
@@ -59,7 +59,7 @@
     const DRIVE_UUID = 'c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: motors M1 and M2, a byte each: 1 forward, 0 stop, -1 back
     const GO_UUID = 'c10e001c-5a7e-4a6b-9f3e-0b6f2d9a1c01';     // writable: the Go button pressed, a byte, or 0 for Stop
     const GOING_UUID = 'c10e001d-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // a byte: which Go button's sequence is on, 0 for none
-    const LOG_UUID = 'c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01';    // text: every note(), say() and warn() on the board
+    const LOG_UUID = 'c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01';    // text: every note(), print() and warn() on the board
 
     const status = document.getElementById('status');
     const disconnectButton = document.getElementById('disconnect');

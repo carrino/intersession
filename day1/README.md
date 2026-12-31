@@ -12,8 +12,8 @@ Your own code goes in its `yourCode()`. While one of the Go buttons on `drive.ht
 orientation at the sample before, the orientation now and the seconds between the two,
 and the motors are its to run. Slower readings do not change on every call: `fresh` says
 which have, and the distance sensor's last two frames are kept, each with its time.
-To see what your code is doing, `say("turned %d degrees", angle)` prints a line in the log
-on either page.
+To see what your code is doing, `print("turned %d degrees", angle)` puts a line in the log
+on either page. Print faster than the radio can send and the log says how many lines it lost.
 Anything that takes more than one library call has its own tab, starting with a header
 that says what it adds and why. Open the ones your project uses:
 
@@ -33,7 +33,7 @@ that says what it adds and why. Open the ones your project uses:
 | `Name` | A name for each board |
 | `Storage` | Small files in the chip's flash, saved so a power cut cannot spoil them |
 | `Screen` | The readings on the board's own screen |
-| `Log` | What the board has to say: `note()`, `say()` and `warn()` |
+| `Log` | What the board has to say: `note()`, `print()` and `warn()` |
 | `Watchdog` | Gets the board going again by itself when the loop stops |
 
 ## Things to try once it is running

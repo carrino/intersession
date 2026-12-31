@@ -22,7 +22,7 @@
 //   Name.ino          a name for each board
 //   Storage.ino       small files in the chip's flash, saved so a power cut cannot spoil them
 //   Screen.ino        the readings on the board's own screen
-//   Log.ino           what the board has to say: note(), say() and warn()
+//   Log.ino           what the board has to say: note(), print() and warn()
 //   Watchdog.ino      gets the board going again by itself when the loop stops
 //
 // The tabs are all one program: the Arduino IDE joins them to the end of this file, so
@@ -96,7 +96,7 @@ BLECharacteristic magFitChar("c10e000c-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic pixelChar("c10e000d-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // writable: red, green, blue
 BLECharacteristic proximityChar("c10e000e-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic statsChar("c10e000f-5a7e-4a6b-9f3e-0b6f2d9a1c01");
-BLECharacteristic logChar("c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // text: every note(), say() and warn()
+BLECharacteristic logChar("c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // text: every note(), print() and warn()
 BLECharacteristic calibrationChar("c10e0011-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // read/write: the Calibration below
 BLECharacteristic pluginsChar("c10e0012-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic touchChar("c10e0013-5a7e-4a6b-9f3e-0b6f2d9a1c01");
@@ -399,8 +399,8 @@ void yourCode(Quaternion before, Quaternion now, float seconds) {
   //
   // See your numbers in the log on either page: %d is where a whole number goes and %.2f
   // one with two decimal places. A few lines a second is plenty, so not on every call:
-  // this goes inside the if above.
-  //     say("ahead %d mm, %d nearer in %.2f s", ahead, nearer, gap);
+  // this goes inside the if above. Print too fast and the log says how many lines it lost.
+  //     print("ahead %d mm, %d nearer in %.2f s", ahead, nearer, gap);
 }
 
 // ---- The sensors that take one call to read ----
