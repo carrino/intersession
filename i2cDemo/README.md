@@ -15,9 +15,9 @@ The screen says what was sent and what came back. The CLUE's other sensors share
 two wires, but a chip only speaks when its address is called, and this sketch calls no
 others.
 
-The small red LED on the back, right of the USB socket, is lit at half brightness the whole
-time: the sketch switches it on and off about 63,000 times a second, on for half of each.
-Change `RED_LED_LEVEL`, from 0 to 255, for other brightnesses.
+The small red LED on the back, right of the USB socket, is lit dimly the whole time: the
+sketch switches it on and off about 63,000 times a second, on for a quarter of each. Change
+`RED_LED_LEVEL`, from 0 to 255, for other brightnesses.
 
 Upload it the same way as day 1: the steps are in the [main README](../README.md). The
 sketch is one file, `i2cDemo.ino`, with no tabs.

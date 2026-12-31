@@ -15,9 +15,9 @@
 // The screen says what was sent and what came back. README.md has where to clip the scope
 // on and what each message looks like.
 //
-// The small red LED on the back is lit at half brightness the whole time. That is not I2C:
-// it is there to show that a pin which is only ever on or off dims an LED by being on for
-// part of the time, here half, about 63,000 times a second.
+// The small red LED on the back is lit dimly the whole time. That is not I2C: it is there
+// to show that a pin which is only ever on or off dims an LED by being on for part of the
+// time, here a quarter, about 63,000 times a second.
 //
 // This sketch has no tabs: it is all in this file.
 
@@ -35,7 +35,7 @@ const int DISTANCE_ADDRESS = 0x29;  // the 8 by 8 distance sensor's: nobody, unl
 const int PRESSURE_ADDRESS = 0x77;  // the BMP280 pressure sensor on the CLUE
 const int PRESSURE_ID_REGISTER = 0xD0;  // holds its part number, 0x58: page 24 of its datasheet
 const int BUTTON_CHECK_MS = 20;  // longer than a button's contacts bounce for
-const int RED_LED_LEVEL = 128;  // of 255: the share of the time the red LED is on, so half
+const int RED_LED_LEVEL = 64;  // of 255: the share of the time the red LED is on, a quarter
 
 Adafruit_ST7789 display(&SPI1, TFT_CS_PIN, TFT_DC_PIN, TFT_RESET_PIN);
 bool aWasDown = false, bWasDown = false;
