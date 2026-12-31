@@ -4,6 +4,7 @@ Code for the Adafruit CLUE board. Each day lives in its own folder with a sketch
 after the folder, for example `day1/day1.ino`, and a web page that shows what the board is
 doing.
 
+- [Getting started checklist](#getting-started-checklist): start here
 - [Set up your laptop](#set-up-your-laptop): once
 - [Set up a board](#set-up-a-board): once per board
 - [Every day](#every-day): upload, connect, save your work
@@ -13,6 +14,48 @@ doing.
 
 The [`datasheets`](datasheets/README.md) folder has the CLUE's schematic and pinout and the
 datasheet for every sensor on it or in the parts order.
+
+## Getting started checklist
+
+Work down the list. Each part links to the steps for it further down this page.
+
+**Your laptop, once, before the first day:** [Set up your laptop](#set-up-your-laptop)
+
+- [ ] Install the Arduino IDE, the Adafruit nRF52 boards and the libraries.
+- [ ] Have Chrome or Edge.
+- [ ] Fork the class repository and clone your fork.
+- [ ] Open `day1/day1.ino` and press Verify. No errors means the laptop is ready.
+
+**Your board, once:** [Set up a board](#set-up-a-board)
+
+- [ ] Upload `day1` to it.
+- [ ] Open the [debug page](https://carrino.github.io/intersession/day1/orientation.html)
+      and connect to your board.
+- [ ] Name the board.
+- [ ] Do the calibration: six faces toward the floor in the air, then set it down.
+- [ ] Check it: the picture on the page follows the board and the two arrows hold still.
+
+**Your car, once:** the last four of [Things to try](day1/README.md#things-to-try-once-it-is-running)
+
+- [ ] Build the chassis with Adafruit's
+      [Assemble the chassis](https://learn.adafruit.com/tri-layer-mini-round-robot-chassis-kit/assemble-the-chassis)
+      guide.
+- [ ] Plug in the 8 by 8 distance sensor, and the motor bonnet into the sensor's second
+      socket: the bonnet, the board the motors wire to, has only one.
+- [ ] Put batteries on the bonnet. Button A runs one wheel and B the other. If a wheel
+      turns the wrong way, swap its two wires.
+- [ ] Look for the sensor's grid of distances on the debug page.
+- [ ] Open the [drive page](https://carrino.github.io/intersession/day1/drive.html) on a
+      phone and drive. Find Stop before you need it.
+
+**Each day after that:** [Every day](#every-day)
+
+- [ ] Get the class's updates: Sync fork on GitHub, then Pull.
+- [ ] Upload the day's sketch and connect a page.
+- [ ] Commit as you go, and Push at the end of the day.
+
+The two page links are the class's copies, and they are the easy way to get a page onto a
+phone. Once you have changed a page, open your own from your clone instead.
 
 ## Set up your laptop
 
