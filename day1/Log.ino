@@ -1,9 +1,9 @@
 // Log.ino: what the board has to say.
 //
 // What it adds: note() sends a line to the serial port and to the log characteristic,
-// which the page prints under its table. warn() is the same for a problem: also on the
-// screen in red, and flagged as an error on the page. halt() is for a problem there is no
-// carrying on from.
+// which both pages print. say() is note() with numbers put into the line, the way printf
+// does it. warn() is note() for a problem: also on the screen in red, and flagged as an
+// error on the page. halt() is for a problem there is no carrying on from.
 //
 // Why: once the board is off the cable there is no serial monitor, and the screen is
 // small. This is the way to see what the board is thinking from the page. The lines wait
@@ -23,6 +23,17 @@ void note(const char *message) {
   }
   strncpy(logQueue[logSaid % LOG_LINES], message, sizeof(logLine) - 1);
   logSaid++;
+}
+
+// note() with numbers in it: say("ahead %d mm in %.2f s", ahead, gap) puts ahead where the
+// %d is and gap, to two decimal places, where the %.2f is. A line holds 63 characters.
+void say(const char *format, ...) {
+  char line[sizeof(logLine)];
+  va_list values;
+  va_start(values, format);
+  vsnprintf(line, sizeof(line), format, values);
+  va_end(values);
+  note(line);
 }
 
 // Sends the next waiting line, once a page is listening and the line before has gone.
