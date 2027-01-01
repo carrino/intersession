@@ -16,14 +16,16 @@ list to draw from when there is time.
 | Day | Time for the car | Milestone | Talks |
 | --- | --- | --- | --- |
 | Tue | Most of the day | Every car drives from a phone, and the square is started | Morning: microcontrollers and pins, ending on pin modes. After lunch: I2C on the scope |
-| Wed | Most of the day | The gyro square by mid-morning, then stopping at a wall | Morning: how the chip runs your code, how the car moves, and small errors add up. After lunch: how the car sees |
-| Thu | Until mid-afternoon | Through the maze before leaving | One threshold chatters. Wall following and the maze are theirs to work out |
+| Wed | Most of the day | The gyro square by mid-morning, then stopping at a wall | Morning: code that never waits, interrupts, clocks, how the car moves, and small errors add up. After lunch: how the car sees |
+| Thu | Until mid-afternoon | Through the maze before leaving | One threshold chatters, and the watchdog. Wall following and the maze are theirs to work out |
 | Fri | The morning and part of the afternoon | The presentation | None, or ten minutes on what to show |
 
 ### Concept slides
 
 For Wednesday and Thursday: one thing to be aware of per slide, with a picture, the
-sketch's own code and a question.
+sketch's own code and a question. They are listed here by subject; the table above has the
+day each is shown. Every day opens on a title slide and each talk ends on a "Today" slide
+with four steps and the milestone.
 
 - **How the chip runs your code**
   - One number says what runs next: the program counter, and code run straight from flash
