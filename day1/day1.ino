@@ -359,8 +359,9 @@ void loop() {
 // fast the board is turning about its x, y and z, in radians per second. The motion
 // readings are new on every call. The slower ones are not, and `fresh` says which of them
 // have changed since the last call.
-// Be quick, with no delay(): the rest of loop() waits while this runs, and the board
-// restarts itself if loop() stops for a second.
+// Be quick, with no delay(): the rest of loop() waits while this runs, Stop included. A
+// loop() that stops for a second is taken for stuck: the board says so, hangs up the page
+// and, a second after that, restarts itself.
 void yourCode(Quaternion before, Quaternion now, float seconds) {
   // Examples of getting at what is here. None of them run: copy out the lines you want,
   // without the // marks.
@@ -378,6 +379,32 @@ void yourCode(Quaternion before, Quaternion now, float seconds) {
   //     runMotor(1, 1);
   //     runMotor(2, 1);
   //     if (time > 2) {
+  //       go = 0;
+  //     }
+  //   }
+  //
+  // Go 3 is a sequence: forward for a second, stopped for a second, forward for a second.
+  // Every call starts at the top of yourCode(), so `step` keeps its place between calls,
+  // and the stopwatch above is started again at each step. fresh.go is true on the first
+  // call after a Go button is pressed: put your own numbers back to the start there, or
+  // step would still be 3 from the last time and a second press would do nothing.
+  //   static int step = 0;
+  //   if (fresh.go) {
+  //     step = 0;
+  //   }
+  //   if (go == 3) {
+  //     if (step == 1) {
+  //       runMotor(1, 0);  // step 1 stands still
+  //       runMotor(2, 0);
+  //     } else {
+  //       runMotor(1, 1);  // steps 0 and 2 drive forward
+  //       runMotor(2, 1);
+  //     }
+  //     if (time > 1) {  // this step has had its second: on to the next
+  //       step++;
+  //       time = 0;
+  //     }
+  //     if (step == 3) {
   //       go = 0;
   //     }
   //   }
