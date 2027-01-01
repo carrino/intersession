@@ -5,6 +5,55 @@ has the idea in one line, what to cover, a demo, often a story from building day
 question to put to the class. The pinout, schematic and every datasheet are in
 [`datasheets/`](datasheets/README.md).
 
+## The week, day by day
+
+Monday is a travel day with no teaching, so the class runs Tuesday to Friday and the first
+two talks share Tuesday. The aim is 30 minutes of talking a day. Tuesday is about an hour
+and Wednesday about 40 minutes at four minutes a concept slide, so each is split in two
+sittings. The milestones are for the maze car. The lecture plan further down is the wider
+list to draw from when there is time.
+
+| Day | Time for the car | Milestone | Talks |
+| --- | --- | --- | --- |
+| Tue | Most of the day | Every car drives from a phone, and the square is started | Morning: microcontrollers and pins, ending on pin modes. After lunch: I2C on the scope |
+| Wed | Most of the day | The gyro square by mid-morning, then stopping at a wall | Morning: code that never waits, interrupts, clocks, how the car moves, and small errors add up. After lunch: how the car sees |
+| Thu | Until mid-afternoon | Through the maze before leaving | One threshold chatters, and the watchdog. Wall following and the maze are theirs to work out |
+| Fri | The morning and part of the afternoon | The presentation | None, or ten minutes on what to show |
+
+### Concept slides
+
+For Wednesday and Thursday: one thing to be aware of per slide, with a picture, the
+sketch's own code and a question. They are listed here by subject; the table above has the
+day each is shown. Every day opens on a title slide and each talk ends on a "Today" slide
+with four steps and the milestone.
+
+- **How the chip runs your code**
+  - One number says what runs next: the program counter, and code run straight from flash
+    (optional).
+  - Interrupts cut in anywhere: the same code takes a different time on every pass.
+  - Every clock has a step and a wrap: `millis()`, `micros()` and the cycle counter.
+  - A stuck loop cannot rescue itself: the stall check and the watchdog.
+- **How the car sees**
+  - The sensor sees a cone, not a line: 64 zones, 45° wide and 45° tall.
+  - Your reading is already old: 15 frames a second, and the car moves between them.
+  - One reading is an opinion: wobble, a bad frame now and then, and 0 for nothing seen.
+  - Small errors add up: a heading is a sum of tiny turns, so their errors are summed too.
+- **How the car moves**
+  - Pins give orders; batteries do the work: four switches in an H, PWM, and why the
+    motors have their own batteries.
+  - A command is not a result: `runMotor()` asks for power, not speed.
+  - Cutting power is not stopping: the car ends up past where the power was cut.
+- **How code decides**
+  - Waiting makes you blind: no `delay()` in `yourCode()`; keep your place in a `static`
+    step number, as the Go 3 example does.
+  - One threshold chatters: leave a gap between two.
+- **For Tuesday's pins talk**
+  - A pin has more modes than in and out: pull-up, pull-down, open drain, and the other
+    jobs a pin can be given.
+
+Still open: steering in proportion to the error, whole-number division and units, angles
+wrapping at 360°, and what to show in the presentation.
+
 ## Lecture plan
 
 Five 45-minute lectures, each three to five short blocks with a demo in each. The minutes

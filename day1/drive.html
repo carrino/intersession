@@ -23,7 +23,7 @@
     /* The drive buttons as a cross: forward on top, left and right either side, back below. */
     #drive { grid-template: "a fwd b" "left c right" "d back e" / 1fr 1fr 1fr; }
     #drive button { padding: 1.4em 0; touch-action: none; user-select: none; -webkit-user-select: none; }
-    #log { min-height: 6em; white-space: pre-wrap; font-size: 0.85em; color: #bbb; }
+    #log { height: 12em; overflow-y: auto; white-space: pre-wrap; font-size: 0.85em; color: #bbb; }
     p { color: #999; font-size: 0.9em; }
   </style>
 </head>
@@ -49,7 +49,8 @@
     <pre id="log"></pre>
     <p>Hold a drive button or an arrow key to drive by hand. A Go button starts that sequence in the sketch's
       <code>yourCode()</code>, which then has the motors. Stop, the space bar, or either button on the board ends it.
-      The lines above are what the board says with <code>note()</code>.</p>
+      The lines above are what the board says: put <code>print("turned %d degrees", angle)</code> in
+      <code>yourCode()</code> to add your own.</p>
   </main>
 
   <script type="module">
@@ -58,13 +59,14 @@
     const DRIVE_UUID = 'c10e0018-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // writable: motors M1 and M2, a byte each: 1 forward, 0 stop, -1 back
     const GO_UUID = 'c10e001c-5a7e-4a6b-9f3e-0b6f2d9a1c01';     // writable: the Go button pressed, a byte, or 0 for Stop
     const GOING_UUID = 'c10e001d-5a7e-4a6b-9f3e-0b6f2d9a1c01';  // a byte: which Go button's sequence is on, 0 for none
-    const LOG_UUID = 'c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01';    // text: every note() and warn() on the board
+    const LOG_UUID = 'c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01';    // text: every note(), print() and warn() on the board
 
     const status = document.getElementById('status');
     const disconnectButton = document.getElementById('disconnect');
     const stopButton = document.getElementById('stop');
     const goBox = document.getElementById('gos');
     const driveBox = document.getElementById('drive');
+    const logBox = document.getElementById('log');
 
     // What happens on the Bluetooth side is logged to the browser console (F12), with the
     // time since the page loaded.
@@ -171,10 +173,22 @@
       driveBox.disabled = !connected || goingNow !== 0;
     }
 
+    // Adds a line from the board to the bottom of the log and keeps it in view, unless you
+    // have scrolled up to read older lines. Only the last LOG_KEEP lines are kept, so a
+    // sketch that says a lot cannot fill the phone's memory.
+    const LOG_KEEP = 200;
     function showLog(data) {
       const text = new TextDecoder().decode(data).split('\0')[0];
-      if (text) {
-        document.getElementById('log').append(`${new Date().toLocaleTimeString()}  ${text}\n`);
+      if (!text) {
+        return;
+      }
+      const atBottom = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 5;
+      logBox.append(`${new Date().toLocaleTimeString()}  ${text}\n`);
+      while (logBox.childNodes.length > LOG_KEEP) {
+        logBox.firstChild.remove();
+      }
+      if (atBottom) {
+        logBox.scrollTop = logBox.scrollHeight;
       }
     }
 

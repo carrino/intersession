@@ -22,7 +22,7 @@
 //   Name.ino          a name for each board
 //   Storage.ino       small files in the chip's flash, saved so a power cut cannot spoil them
 //   Screen.ino        the readings on the board's own screen
-//   Log.ino           what the board has to say: note() and warn()
+//   Log.ino           what the board has to say: note(), print() and warn()
 //   Watchdog.ino      gets the board going again by itself when the loop stops
 //
 // The tabs are all one program: the Arduino IDE joins them to the end of this file, so
@@ -96,7 +96,7 @@ BLECharacteristic magFitChar("c10e000c-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic pixelChar("c10e000d-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // writable: red, green, blue
 BLECharacteristic proximityChar("c10e000e-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic statsChar("c10e000f-5a7e-4a6b-9f3e-0b6f2d9a1c01");
-BLECharacteristic logChar("c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // text: every note() and warn()
+BLECharacteristic logChar("c10e0010-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // text: every note(), print() and warn()
 BLECharacteristic calibrationChar("c10e0011-5a7e-4a6b-9f3e-0b6f2d9a1c01");  // read/write: the Calibration below
 BLECharacteristic pluginsChar("c10e0012-5a7e-4a6b-9f3e-0b6f2d9a1c01");
 BLECharacteristic touchChar("c10e0013-5a7e-4a6b-9f3e-0b6f2d9a1c01");
@@ -359,8 +359,9 @@ void loop() {
 // fast the board is turning about its x, y and z, in radians per second. The motion
 // readings are new on every call. The slower ones are not, and `fresh` says which of them
 // have changed since the last call.
-// Be quick, with no delay(): the rest of loop() waits while this runs, and the board
-// restarts itself if loop() stops for a second.
+// Be quick, with no delay(): the rest of loop() waits while this runs, Stop included. A
+// loop() that stops for a second is taken for stuck: the board says so, hangs up the page
+// and, a second after that, restarts itself.
 void yourCode(Quaternion before, Quaternion now, float seconds) {
   // Examples of getting at what is here. None of them run: copy out the lines you want,
   // without the // marks.
@@ -382,6 +383,32 @@ void yourCode(Quaternion before, Quaternion now, float seconds) {
   //     }
   //   }
   //
+  // Go 3 is a sequence: forward for a second, stopped for a second, forward for a second.
+  // Every call starts at the top of yourCode(), so `step` keeps its place between calls,
+  // and the stopwatch above is started again at each step. fresh.go is true on the first
+  // call after a Go button is pressed: put your own numbers back to the start there, or
+  // step would still be 3 from the last time and a second press would do nothing.
+  //   static int step = 0;
+  //   if (fresh.go) {
+  //     step = 0;
+  //   }
+  //   if (go == 3) {
+  //     if (step == 1) {
+  //       runMotor(1, 0);  // step 1 stands still
+  //       runMotor(2, 0);
+  //     } else {
+  //       runMotor(1, 1);  // steps 0 and 2 drive forward
+  //       runMotor(2, 1);
+  //     }
+  //     if (time > 1) {  // this step has had its second: on to the next
+  //       step++;
+  //       time = 0;
+  //     }
+  //     if (step == 3) {
+  //       go = 0;
+  //     }
+  //   }
+  //
   // How fast the board is turning about its z axis, in degrees a second:
   //   float turning = readings.vectors.gyro[2] * 180 / PI;
   //
@@ -397,11 +424,10 @@ void yourCode(Quaternion before, Quaternion now, float seconds) {
   //     float gap = (readings.distance.ms - readings.distanceBefore.ms) / 1000.0;
   //   }
   //
-  // See your numbers in the page's log. A few lines a second is plenty, so not on every
-  // call: this goes inside the if above.
-  //     char line[64];
-  //     snprintf(line, sizeof(line), "ahead %d mm, %d nearer in %.2f s", ahead, nearer, gap);
-  //     note(line);
+  // See your numbers in the log on either page: %d is where a whole number goes and %.2f
+  // one with two decimal places. A few lines a second is plenty, so not on every call:
+  // this goes inside the if above. Print too fast and the log says how many lines it lost.
+  //     print("ahead %d mm, %d nearer in %.2f s", ahead, nearer, gap);
 }
 
 // ---- The sensors that take one call to read ----
